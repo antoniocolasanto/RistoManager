@@ -1,5 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Serilog;
+using Microsoft.Extensions.Logging;
 
 namespace RistoManager.UI.ViewModels;
 
@@ -11,8 +11,8 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _statusMessage = "Applicazione avviata correttamente.";
 
-    public MainViewModel()
+    public MainViewModel(ILogger<MainViewModel> logger)
     {
-        Log.Information("MainViewModel inizializzato.");
+        logger.LogInformation("MainViewModel inizializzato.");
     }
 }

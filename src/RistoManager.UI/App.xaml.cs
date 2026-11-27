@@ -1,14 +1,20 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using RistoManager.AI;
 using RistoManager.Application;
-using RistoManager.Core;
+using RistoManager.Application.Configuration;
+using RistoManager.Documents;
 using RistoManager.Infrastructure;
+using RistoManager.Infrastructure.Storage;
 using RistoManager.UI.ViewModels;
 using RistoManager.UI.Views;
 using Serilog;
 using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Security;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -16,51 +22,19 @@ namespace RistoManager.UI;
 
 public partial class App : System.Windows.Application
 {
-    private readonly IHost _host;
+    private IHost? _host;
+    private AppRuntimeSettings _settings = AppRuntimeSettings.Default;
+    private readonly string? _logDirectory;
 
     public App()
     {
-        var programData = Environment.GetFolderPath(
-            Environment.SpecialFolder.CommonApplicationData);
-
-        var logDirectory = Path.Combine(
-            programData,
-            "RistoManager",
-            "Logs");
-
-        Directory.CreateDirectory(logDirectory);
-
-        Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Information()
-            .WriteTo.File(
-                Path.Combine(logDirectory, "log-.txt"),
-                rollingInterval: RollingInterval.Day)
-            .CreateLogger();
-
         DispatcherUnhandledException += App_DispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
 
-        _host = Host.CreateDefaultBuilder()
-            .ConfigureAppConfiguration(configuration =>
-            {
-                configuration.SetBasePath(AppContext.BaseDirectory);
-                configuration.AddJsonFile(
-                    "appsettings.json",
-                    optional: false,
-                    reloadOnChange: true);
-            })
-            .UseSerilog()
-            .ConfigureServices((context, services) =>
-            {
-                services.AddCore();
-                services.AddApplication();
-                services.AddInfrastructure();
-
-                services.AddSingleton<MainWindow>();
-                services.AddSingleton<MainViewModel>();
-            })
-            .Build();
+        var bootstrapLogger = CreateBootstrapLogger();
+        _logDirectory = bootstrapLogger.LogDirectory;
+        Log.Logger = bootstrapLogger.Logger;
     }
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -69,81 +43,121 @@ public partial class App : System.Windows.Application
 
         try
         {
-            Log.Information("Avvio di RistoManager in corso...");
-
+            _host = CreateHost();
             await _host.StartAsync();
 
-            var mainWindow =
-                _host.Services.GetRequiredService<MainWindow>();
-
-            var mainViewModel =
-                _host.Services.GetRequiredService<MainViewModel>();
-
-            mainWindow.DataContext = mainViewModel;
-
+            var mainWindow = _host.Services.GetRequiredService<MainWindow>();
+            mainWindow.DataContext = _host.Services.GetRequiredService<MainViewModel>();
             mainWindow.Show();
+
+            Log.Information(
+                "Avvio di {ApplicationName} completato.",
+                _settings.ApplicationName);
         }
         catch (Exception ex)
         {
-            Log.Fatal(
-                ex,
-                "Errore fatale durante l'avvio dell'applicazione.");
+            Log.Fatal(ex, "Errore fatale durante l'avvio dell'applicazione.");
+
+            var logLocation = _logDirectory is null
+                ? "La registrazione su file non è disponibile."
+                : $"Log: {_logDirectory}";
 
             MessageBox.Show(
-                "Impossibile avviare RistoManager. Controllare i log tecnici.",
-                "Errore Critico",
+                $"Impossibile avviare RistoManager. {logLocation}",
+                "Errore di avvio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
 
-            Current.Shutdown();
+            Shutdown(-1);
         }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
-        Log.Information("Chiusura di RistoManager in corso...");
+        try
+        {
+            Log.Information("Chiusura di {ApplicationName} in corso.", _settings.ApplicationName);
 
-        await _host.StopAsync(TimeSpan.FromSeconds(5));
-
-        _host.Dispose();
-
-        Log.CloseAndFlush();
-
-        base.OnExit(e);
+            if (_host is not null)
+            {
+                try
+                {
+                    _host.StopAsync(_settings.ShutdownTimeout).GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Errore durante la chiusura ordinata dell'host.");
+                }
+                finally
+                {
+                    _host.Dispose();
+                    _host = null;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "Errore durante la chiusura dell'applicazione.");
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+            base.OnExit(e);
+        }
     }
+
+    private IHost CreateHost() => Host.CreateDefaultBuilder()
+        .ConfigureAppConfiguration(configuration =>
+        {
+            configuration.SetBasePath(AppContext.BaseDirectory);
+            configuration.AddJsonFile(
+                "appsettings.json",
+                optional: false,
+                reloadOnChange: false);
+        })
+        .UseSerilog()
+        .ConfigureServices((context, services) =>
+        {
+            _settings = ReadSettings(context.Configuration);
+            services.AddSingleton(_settings);
+
+            services.AddApplication();
+            services.AddInfrastructure();
+            services.AddAI();
+            services.AddDocuments();
+
+            services.AddSingleton<MainWindow>();
+            services.AddTransient<MainViewModel>();
+        })
+        .Build();
 
     private void App_DispatcherUnhandledException(
         object sender,
         System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
     {
-        Log.Error(
+        Log.Fatal(
             e.Exception,
-            "Eccezione non gestita sul thread UI (Dispatcher).");
+            "Eccezione non gestita sul thread UI. L'applicazione verrà chiusa per proteggere i dati.");
 
         MessageBox.Show(
-            "Si è verificato un errore imprevisto nell'interfaccia. L'errore è stato registrato.",
-            "Errore",
+            "Si è verificato un errore imprevisto. RistoManager verrà chiuso per proteggere i dati.",
+            "Errore imprevisto",
             MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+            MessageBoxImage.Error);
 
         e.Handled = true;
+        Shutdown(-1);
     }
 
     private void CurrentDomain_UnhandledException(
         object sender,
         UnhandledExceptionEventArgs e)
     {
-        var ex = e.ExceptionObject as Exception;
-
         Log.Fatal(
-            ex,
-            "Eccezione non gestita nell'AppDomain.");
-
-        MessageBox.Show(
-            "Si è verificato un errore critico imprevisto. L'applicazione verrà chiusa.",
-            "Errore Fatale",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+            e.ExceptionObject as Exception,
+            "Eccezione non gestita nel processo. IsTerminating: {IsTerminating}. Dettaglio: {ExceptionObject}",
+            e.IsTerminating,
+            e.ExceptionObject);
     }
 
     private void TaskScheduler_UnobservedTaskException(
@@ -155,5 +169,93 @@ public partial class App : System.Windows.Application
             "Eccezione non osservata in un Task asincrono.");
 
         e.SetObserved();
+    }
+
+    private static (string? LogDirectory, Serilog.ILogger Logger) CreateBootstrapLogger()
+    {
+        var commonApplicationData = Environment.GetFolderPath(
+            Environment.SpecialFolder.CommonApplicationData);
+        var localApplicationData = Environment.GetFolderPath(
+            Environment.SpecialFolder.LocalApplicationData);
+        var temporaryDirectory = Path.GetTempPath();
+
+        var candidates = new[]
+            {
+                commonApplicationData,
+                localApplicationData,
+                temporaryDirectory
+            }
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        Exception? lastError = null;
+
+        foreach (var rootDirectory in candidates)
+        {
+            try
+            {
+                var paths = new AppDataPaths(rootDirectory);
+                paths.EnsureLogDirectory();
+
+                var logger = new LoggerConfiguration()
+                    .MinimumLevel.Information()
+                    .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+                    .WriteTo.File(
+                        Path.Combine(paths.LogDirectory, "log-.txt"),
+                        rollingInterval: RollingInterval.Day)
+                    .CreateLogger();
+
+                if (!string.Equals(
+                        paths.RootDirectory,
+                        commonApplicationData,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    logger.Warning(
+                        "La cartella log condivisa non è disponibile. I log vengono salvati in {LogDirectory}.",
+                        paths.LogDirectory);
+                }
+
+                return (paths.LogDirectory, logger);
+            }
+            catch (Exception ex) when (ex is IOException
+                                      or UnauthorizedAccessException
+                                      or ArgumentException
+                                      or NotSupportedException
+                                      or SecurityException)
+            {
+                lastError = ex;
+            }
+        }
+
+        var fallbackLogger = new LoggerConfiguration()
+            .MinimumLevel.Warning()
+            .CreateLogger();
+
+        fallbackLogger.Error(
+            lastError,
+            "Non è stato possibile aprire una destinazione per i log su file.");
+
+        return (null, fallbackLogger);
+    }
+
+    private static AppRuntimeSettings ReadSettings(IConfiguration configuration)
+    {
+        var applicationName = configuration["Application:Name"]
+            ?? AppRuntimeSettings.Default.ApplicationName;
+        var shutdownTimeoutValue = configuration["Application:ShutdownTimeoutSeconds"];
+        var shutdownTimeoutSeconds = AppRuntimeSettings.Default.ShutdownTimeoutSeconds;
+
+        if (!string.IsNullOrWhiteSpace(shutdownTimeoutValue)
+            && !int.TryParse(
+                shutdownTimeoutValue,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out shutdownTimeoutSeconds))
+        {
+            throw new InvalidOperationException(
+                "Application:ShutdownTimeoutSeconds deve essere un numero intero.");
+        }
+
+        return new AppRuntimeSettings(applicationName, shutdownTimeoutSeconds).Validate();
     }
 }
