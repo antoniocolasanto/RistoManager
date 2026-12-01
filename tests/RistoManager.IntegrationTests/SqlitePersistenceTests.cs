@@ -203,6 +203,8 @@ public sealed class SqlitePersistenceTests
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton<ILogger<DatabaseInitializer>>(NullLogger<DatabaseInitializer>.Instance);
+        services.AddSingleton<ILogger<SqliteDatabaseBackupService>>(
+            NullLogger<SqliteDatabaseBackupService>.Instance);
         services.AddInfrastructure(options);
         return services.BuildServiceProvider(validateScopes: true);
     }

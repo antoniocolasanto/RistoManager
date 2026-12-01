@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti. L'obiettivo è aiutare 
 
 ## Stato attuale
 
-La Fase 1 è consolidata nel branch `main`. La Fase 2 ha aggiunto e verificato l'infrastruttura EF Core/SQLite, l'inizializzazione idempotente, la factory di contesti brevi e una migration di baseline. Il database locale è stato inizializzato nel percorso previsto; il modello applicativo è intenzionalmente privo di entità e tabelle gestionali. Non sono disponibili funzioni CRUD e il prodotto non è pronto per dati reali o distribuzione commerciale.
+Le Fasi 1 e 2 sono consolidate nel branch `main`; la Fase 3 implementa backup e ripristino SQLite. Build e test sono riusciti; il progetto WPF compila, ma il suo avvio runtime non è stato ripetuto in questa sessione perché usa il database e i log in ProgramData. Il database locale usa EF Core e una migration di baseline; il modello applicativo è intenzionalmente privo di entità e tabelle gestionali. Non sono disponibili funzioni CRUD e il prodotto non è pronto per dati reali o distribuzione commerciale.
 
 Lo stato verificato e i limiti dell'audit sono descritti in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md). Requisiti, architettura e criteri delle fasi sono in `docs/`.
 
@@ -59,7 +59,9 @@ Questi sono i comandi verificati in questa checkout. Le opzioni seriali hanno ev
 
 Il database si trova in `C:\ProgramData\RistoManager\Data\ristomanager.db`; i log giornalieri sono in `C:\ProgramData\RistoManager\Logs`. All'avvio vengono applicate le migrations EF Core. Al momento la baseline crea solo i metadati di versionamento EF Core, senza entità o tabelle gestionali. L'inizializzazione usa WAL, foreign keys abilitate, busy timeout di 5 secondi e `synchronous=FULL`.
 
-Non usare il progetto con dati reali. La policy ACL approvata prevede il gruppo Windows locale `RistoManagerDataUsers`, con `Modify` solo su `Data` e `Logs`; `scripts/Set-RistoManagerDataAccess.ps1` prepara il provisioning e supporta `-WhatIf`, ma l'esecuzione reale dall'installer e la verifica con un account non amministratore non sono ancora state fatte. Restano inoltre da realizzare il modello gestionale e le relative operazioni; il backup e il ripristino della Fase 3 sono obbligatori prima di conservare dati reali.
+Il database si trova in `C:\ProgramData\RistoManager\Data\ristomanager.db`; le copie gestite sono conservate in `Data\Backups`. Per impostazione predefinita il backup automatico è previsto ogni 24 ore mentre l'applicazione è in esecuzione e vengono mantenute 30 copie. Dalla finestra principale si può creare una copia locale, scegliere una destinazione esterna o ripristinare una copia con conferma e conservazione dello stato precedente.
+
+Non usare il progetto con dati reali: mancano ancora il modello gestionale e le relative operazioni. La policy ACL approvata prevede il gruppo Windows locale `RistoManagerDataUsers`, con `Modify` solo su `Data` e `Logs`; l'esecuzione reale dall'installer e la verifica con un account non amministratore sono ancora aperte. Le verifiche di backup della Fase 3 usano soltanto database temporanei; il prodotto non è pronto per l'uso commerciale.
 
 ## Documenti di progetto
 

@@ -9,6 +9,7 @@ namespace RistoManager.Infrastructure.Storage;
 
 public sealed class DatabaseInitializer(
     IDbContextFactory<RistoManagerDbContext> contextFactory,
+    IDatabaseBackupService backupService,
     SqliteDatabaseOptions options,
     ILogger<DatabaseInitializer> logger) : IDatabaseInitializer
 {
@@ -19,10 +20,25 @@ public sealed class DatabaseInitializer(
     {
         try
         {
+            var databaseAlreadyExisted = File.Exists(options.DatabasePath);
             options.Paths.EnsureDataDirectory();
 
             using var context = contextFactory.CreateDbContext();
             ConfigureWal(context);
+
+            var pendingMigrations = context.Database.GetPendingMigrations().ToArray();
+            if (databaseAlreadyExisted && pendingMigrations.Length > 0)
+            {
+                var backup = backupService
+                    .CreateBeforeMigrationBackupAsync()
+                    .GetAwaiter()
+                    .GetResult();
+
+                logger.LogInformation(
+                    "Backup preventivo {BackupPath} creato prima di applicare migrations pendenti.",
+                    backup.FilePath);
+            }
+
             context.Database.Migrate();
 
             logger.LogInformation(

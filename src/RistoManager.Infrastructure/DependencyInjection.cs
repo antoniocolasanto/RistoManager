@@ -9,17 +9,21 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        SqliteDatabaseOptions? databaseOptions = null)
+        SqliteDatabaseOptions? databaseOptions = null,
+        DatabaseBackupSettings? backupSettings = null)
     {
         var options = (databaseOptions ?? SqliteDatabaseOptions.ForCommonApplicationData()).Validate();
+        var backups = (backupSettings ?? DatabaseBackupSettings.Default).Validate();
 
         services.AddSingleton(options);
+        services.AddSingleton(backups);
         services.AddSingleton(new SqliteConnectionInterceptor(options));
         services.AddDbContextFactory<RistoManagerDbContext>((serviceProvider, optionsBuilder) =>
             SqliteDatabaseConfiguration.Configure(
                 optionsBuilder,
                 options,
                 serviceProvider.GetRequiredService<SqliteConnectionInterceptor>()));
+        services.AddSingleton<IDatabaseBackupService, SqliteDatabaseBackupService>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
 
         return services;

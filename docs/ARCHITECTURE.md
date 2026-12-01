@@ -2,7 +2,7 @@
 
 ## Stato del documento
 
-Questo documento descrive l'architettura richiesta e le decisioni da applicare quando si implementano le fasi. La Fase 1 è consolidata nel commit `b8492ad`. La Fase 2 ha implementato e verificato l'infrastruttura EF Core/SQLite, la factory di contesti brevi e una migration di baseline vuota. Il modello non contiene ancora entità o tabelle gestionali; backup, OCR e AI restano fuori dalle fasi completate. La verifica degli ACL con un account Windows standard è ancora aperta. Le decisioni marcate **da validare** non sono implementazioni esistenti.
+Questo documento descrive l'architettura richiesta e le decisioni tecniche verificate. La Fase 2 è consolidata nel commit `a9243a5`; la Fase 3 ha aggiunto il backup/ripristino SQLite, verificato con build e test automatici. In questa sessione l'avvio WPF runtime non è stato ripetuto per non scrivere nel database/log ProgramData. Il modello non contiene entità o tabelle gestionali; OCR e AI non sono implementati. La verifica ACL con un account Windows standard è ancora aperta. Le decisioni marcate **da validare** non sono implementazioni esistenti.
 
 ## Strati e dipendenze
 
@@ -62,7 +62,15 @@ Configurazione implementata e verificata: foreign keys abilitate via connection 
 
 **Decisione Fase 2:** usare `synchronous=FULL` per privilegiare la durabilità. Il test verifica il valore effettivo su una connessione SQLite; prove di carico e arresto anomalo non sono state eseguite, quindi il throughput resta da misurare prima del rilascio. Il busy timeout è configurabile e il suo valore è verificato; la contesa tra più processi deve ancora essere provata.
 
-Per backup e ripristino usare una procedura SQLite coerente con WAL (ad esempio API di backup SQLite/EF provider o altra procedura validata), verificare integrità, mantenere più copie, permettere una destinazione esterna e richiedere conferma prima della sostituzione del database in ripristino. Mai testare il ripristino sul database reale. La Fase 3 è necessaria prima di usare il database con dati del ristorante.
+### Backup e ripristino (Fase 3)
+
+`SqliteDatabaseBackupService` usa `Microsoft.Data.Sqlite.SqliteConnection.BackupDatabase`, che acquisisce lo snapshot SQLite includendo le scritture confermate ancora nel WAL; non copia il file attivo con API del filesystem. Le copie vengono prima create in un file temporaneo nella cartella di destinazione, sottoposte ai controlli e poi pubblicate con spostamento nello stesso volume. La copia di destinazione viene consolidata in un singolo file SQLite con journal `DELETE`; il database attivo resta in WAL.
+
+La verifica esegue `PRAGMA integrity_check`, `PRAGMA foreign_key_check` e controlla la presenza della cronologia EF e la compatibilità degli identificativi delle migrations. Non richiede che ogni migration sia già applicata, così da poter ripristinare una copia legittima precedente; le migrations mancanti sono applicate solo dopo un backup preventivo. Il ripristino richiede conferma UI e crea sempre una copia di sicurezza dello stato attivo; se l'applicazione delle modifiche fallisce, prova a ripristinare la copia di sicurezza e comunica il percorso se anche il recupero fallisce.
+
+Le copie gestite si trovano in `Data\Backups`. Impostazioni predefinite configurabili: backup automatico abilitato, intervallo 24 ore e conservazione delle 30 copie gestite più recenti. L'app controlla all'apertura della finestra e poi ogni ora se l'intervallo è trascorso. La rotazione non elimina le copie esterne e la destinazione esterna scelta dall'utente non viene sovrascritta.
+
+Un errore del backup programmato viene mostrato/loggato ma non impedisce l'apertura della finestra. Un backup prima di una migration è invece un prerequisito: se non riesce, la migration non viene applicata. Non testare mai il ripristino sul database reale; la suite usa solo store temporanei. La verifica della Fase 3 non rende il prodotto pronto per dati reali: mancano lo schema gestionale e la verifica dell'installer/ACL.
 
 ## Avvio, host e logging
 
@@ -82,7 +90,7 @@ Documents separa estrazione diretta del testo PDF, OCR locale e parsing determin
 - **Integrazione:** SQLite temporaneo isolato, inizializzazione/ripertura e riapplicazione migrations, PRAGMA, transazioni e precisione `decimal`. Le tabelle probe per verificare transazioni/decimal esistono soltanto nel database temporaneo del test. Vincoli relazionali, acquisti, query temporali e backup restano da testare quando sarà definito il modello.
 - **UI/avvio:** risoluzione DI, gestione avvio/chiusura e percorsi con permessi realistici, quando l'infrastruttura di test lo consente.
 
-Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unitari e 6 test di percorsi. La Fase 2 aggiunge verifiche d'integrazione SQLite reali; la suite attuale comprende 5 unit test e 14 test d'integrazione. I test verificano il provider e la baseline, non un modello gestionale ancora assente.
+Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unitari e 6 test di percorsi. La Fase 2 ha verificato la baseline SQLite; la suite della Fase 3 estende i test d'integrazione a snapshot WAL, rotazione, copia esterna, verifica file corrotti, ripristino, applicazione di migrations mancanti e backup prima delle migrations. La solution contiene 5 test unitari e 25 test d'integrazione, tutti superati nella verifica registrata in `PROJECT_STATUS.md`; i test usano database temporanei e non modellano ancora dati gestionali. Il rollback dopo un errore simulato durante il ripristino è implementato ma non è coperto da una prova di guasto dedicata.
 
 ## Decisioni aperte prima dell'implementazione
 
@@ -91,7 +99,7 @@ Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unita
 3. Rappresentazione delle versioni ricetta e metodo predefinito dei prezzi (ultimo acquisto; costo medio ponderato futuro).
 4. Prove di carico per busy timeout 5s e `synchronous=FULL`; non eseguite in questa fase.
 5. Integrazione dello script di provisioning nell'installer e prova ACL con un account membro non amministratore; policy approvata, anteprima verificata, esecuzione reale ancora da fare.
-6. Strategia concreta di backup, retention, verifica e ripristino, prima di conservare dati reali.
+6. Prove di interruzione forzata e recovery su macchina di distribuzione; non sono comprese nella Fase 3 e servono prima del rilascio.
 7. OCR locale e licenze/dimensione dei componenti documentali; sono scelte non ancora fatte.
 8. Modello Ollama compatibile con hardware minimo; l'integrazione è opzionale e può arrivare dopo le funzioni gestionali.
 
@@ -99,5 +107,6 @@ Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unita
 
 - [Limitazioni SQLite EF Core](https://learn.microsoft.com/ef/core/providers/sqlite/limitations) e [mappature SQLite](https://learn.microsoft.com/ef/core/providers/sqlite/functions): mapping/testo e traduzioni `decimal` del provider.
 - [Limitazioni asincrone Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/async): gli API asincroni eseguono in modo sincrono.
+- [Backup SQLite di Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/backup) e [SQLite Online Backup API](https://sqlite.org/backup.html): snapshot coerenti del database aperto.
 - [Issue EF Core #37432](https://github.com/dotnet/efcore/issues/37432) e [#38870](https://github.com/dotnet/efcore/issues/38870): dipendenza della collation dalla cultura e rischio di eccezioni nella callback; coperti dal comparatore locale e dai test.
 - SQLite non supporta lo script di migration idempotente; prima di modifiche schema rischiose occorre uno script verificato e un backup della Fase 3.

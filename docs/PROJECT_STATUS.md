@@ -3,43 +3,72 @@
 ## Verifica
 
 - **Data:** 1 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, base consolidata Fase 1 `b8492ad` (`Complete and consolidate phase 1 application foundation`). Nessun commit o push è stato effettuato per la Fase 2.
-- **Working tree:** contiene le modifiche della Fase 2 e della documentazione; nessun dato reale o file di database dei test è versionato.
+- **Repository:** branch `main`, commit di base `a9243a5` (`Complete phase 2 local database foundation`). Nessun commit o push della Fase 3 è stato autorizzato o effettuato.
+- **Working tree:** contiene modifiche non committate della Fase 3. Nessun file temporaneo, database di test o dato del ristorante è destinato al repository.
 - **SDK:** .NET SDK 10.0.404; runtime .NET 10 e Windows Desktop 10 disponibili.
-- **Strumenti EF:** pacchetto Design e tool locale `dotnet-ef` 10.0.12.
+- **Tool EF:** pacchetto Design e tool locale `dotnet-ef` 10.0.12.
 
-## Fase raggiunta
+## Stato delle fasi
 
-La **Fase 1 è completata e consolidata**. La fondazione della **Fase 2 è implementata e verificata**: build della solution, 19 test, migration di baseline, configurazione SQLite e avvio WPF sono riusciti. La policy ACL è stata approvata: il futuro installer assegnerà l'accesso tramite il gruppo locale `RistoManagerDataUsers`, senza concedere scrittura a tutti gli utenti. Il provisioning e la verifica con un account non amministratore restano aperti fino all'implementazione dell'installer; la Fase 2 non è dichiarata chiusa senza riserve.
+La Fase 1 è completata e consolidata. La Fase 2 è consolidata nel commit `a9243a5`: EF Core/SQLite, inizializzazione idempotente, factory di contesti brevi e migration baseline vuota. La policy ACL approvata usa il gruppo Windows locale `RistoManagerDataUsers`; il provisioning dall'installer e la prova con un account Windows standard restano aperti.
 
-La Fase 2 non introduce entità gestionali né tabelle dimostrative. `RistoManagerDbContext` ha un modello applicativo vuoto; la migration `20261127201210_PersistenceFoundation` non contiene DDL applicativo e registra la versione tramite la tabella di metadati EF Core. Il file database è stato creato dall'avvio WPF in `C:\ProgramData\RistoManager\Data\ristomanager.db`. Non contiene dati di ristorante. Nessun test apre o modifica questo database: tutti usano file temporanei isolati.
+La Fase 3 implementa backup manuali e automatici, verifica SQLite, rotazione delle copie, destinazione esterna e ripristino controllato con copia di sicurezza. La build e la suite di test sono riuscite; il progetto WPF compila, ma l'avvio runtime non è stato ripetuto in questa sessione perché usa database e log in ProgramData. La Fase 3 non crea entità/tabelle dimostrative e tutti i suoi test usano database temporanei isolati.
 
-## Fondazione SQLite implementata
+Il modello applicativo è ancora vuoto: `RistoManagerDbContext` e la migration `20261127201210_PersistenceFoundation` non contengono tabelle gestionali. Il database ProgramData contiene solo i metadati di migration iniziale; non usare il prodotto con dati reali.
 
-- `AppDataPaths` della Fase 1 fornisce il percorso; `SqliteDatabaseOptions` centralizza connection string e busy timeout (5 secondi, configurabile in `appsettings.json`).
-- `RistoManagerDbContext` è creato tramite `AddDbContextFactory`. La factory è singleton; i context sono istanze distinte a durata breve, create e disposte per operazione.
-- `DatabaseInitializer` crea la directory dati e applica le migrations con `Migrate`, senza `EnsureCreated`. È idempotente e segnala gli errori tramite `DatabaseInitializationException` e log strutturati.
-- L'inizializzatore abilita WAL. Ogni connessione EF abilita foreign keys, `PRAGMA busy_timeout` e `synchronous=FULL`.
-- L'inizializzazione SQLite è eseguita su un worker perché Microsoft.Data.Sqlite esegue sincronicamente gli API ADO.NET asincroni; la finestra viene mostrata dopo l'inizializzazione.
-- EF Core SQLite conserva `decimal` come testo. Per non perdere precisione si usa il mapping provider diretto, senza conversione a `double`. Un comparatore `EF_DECIMAL` invariant-culture e la funzione `ef_compare` corretta coprono il difetto del provider EF Core 10.0.12 rilevato sotto cultura `it-IT`; i test verificano ordinamento, uguaglianza, confronto e round-trip ad alta precisione. Non esistono ancora campi monetari, quindi scala e arrotondamenti di dominio sono da definire prima di introdurre tali campi.
-- La migration iniziale e il relativo snapshot sono versionati in Infrastructure. La factory design-time usa una directory temporanea. Il tool locale `dotnet-ef` è fissato alla versione 10.0.12.
+## Fase 3 implementata
 
-## Fase 1 conservata
+- Contratto applicativo `IDatabaseBackupService` e risultati tipizzati per backup e ripristino.
+- Copia consistente tramite `Microsoft.Data.Sqlite.SqliteConnection.BackupDatabase`, compatibile con dati confermati ancora nel WAL.
+- Directory gestita `C:\ProgramData\RistoManager\Data\Backups`; policy predefinita `Backups:AutomaticEnabled=true`, `AutomaticIntervalHours=24`, `RetentionCount=30`, configurabile in `appsettings.json` (intervallo ammesso 1–168 ore; retention 2–365 copie).
+- Backup manuali locali e destinazione `.db` scelta dall'utente; il servizio non sovrascrive una destinazione esistente. La retention riguarda solo le copie gestite, non i supporti esterni.
+- File temporaneo nella stessa directory, verifica prima e dopo la copia, consolidamento della copia in un file SQLite con journal `DELETE`, pubblicazione solo dopo esito positivo e rimozione dei file parziali.
+- Controlli `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, presenza della cronologia migrations EF e compatibilità di ogni migration applicata.
+- Rotazione delle copie gestite; i file manuali su destinazione esterna non vengono rimossi dalla retention.
+- Backup preventivo prima di applicare migrations a un database esistente; in caso di errore il database non viene migrato.
+- Ripristino dopo selezione e conferma esplicita, validazione prima di sostituire i dati, copia di sicurezza dello stato corrente, applicazione di migrations mancanti e verifica successiva. In caso di errore viene tentato il ripristino della copia di sicurezza.
+- Il backup automatico è controllato quando la finestra è caricata e poi ogni ora mentre l'app è aperta. Un errore del backup programmato viene mostrato/loggato senza impedire l'apertura; l'errore del backup obbligatorio per una migration impedisce invece la migration.
+- Operazioni SQLite eseguite su worker thread; serializzazione tra backup e restore tramite gate asincrono.
 
-- Host WPF, configurazione runtime validata, logging Serilog, gestione errori startup/UI/task e chiusura ordinata.
-- `AppDataPaths` centralizza i percorsi di dati e log; `Core` rimane libero da EF Core e dipendenze tecniche.
-- La UI è la composition root; `MainViewModel` riceve il logger tramite DI.
-- I moduli AI e Documents sono punti di estensione vuoti e non abilitano funzionalità.
+## Verifiche Fase 3
 
-## Funzionalità ancora non implementate
+**Stato:** verifiche automatiche completate; avvio WPF runtime non ripetuto in questa sessione.
 
-- Schema e operazioni CRUD per ingredienti, fornitori, acquisti e `PurchaseItem`; vincoli relazionali, indici e query di storico.
-- Unità di misura, ricette, versioni ricetta, valori nutrizionali e food cost.
-- Backup, rotazione, verifica integrità e ripristino compatibile con WAL (Fase 3).
-- Menu, simulazioni, fatture, import PDF/immagini, OCR, spese, dashboard, report e AI.
-- Installer, pubblicazione self-contained, aggiornamenti e disinstallazione.
+I test d'integrazione aggiunti usano directory temporanee e SQLite reale. Coprono snapshot di dati WAL non checkpointati, assenza di sidecar WAL nella copia, rotazione, copia su destinazione esterna, backup programmato, esclusione delle copie pre-migration dal controllo di freschezza, restore e copia dello stato precedente, migrations mancanti, rifiuto di file corrotti, backup obbligatorio pre-migration e inizializzazione indipendente dal backup programmato. La suite contiene 5 test unitari e 25 test d'integrazione; tutti i 30 test sono superati.
 
-Il prodotto non è pronto per dati reali. La **Fase 3 — Backup e ripristino** deve essere completata prima di conservare dati del ristorante.
+Comandi finali previsti/eseguiti:
+
+```powershell
+dotnet build RistoManager.slnx --no-restore --verbosity minimal --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
+dotnet test RistoManager.slnx --no-restore --verbosity minimal --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
+```
+
+Risultati:
+
+- `dotnet build RistoManager.slnx ...`: riuscito, tutti gli 8 progetti, 0 avvisi e 0 errori. La compilazione comprende WPF e XAML.
+- `dotnet test RistoManager.slnx --no-build --no-restore ...`: riuscito, 25 test d'integrazione + 5 unitari, 0 fallimenti.
+- Il primo test avviato senza autorizzazione di comunicazione locale è rimasto fermo all'avvio del testhost; è stato interrotto. Il comando è stato poi ripetuto con il livello di esecuzione richiesto e completato con successo.
+- `git diff --check`: nessun errore di whitespace; Git ha segnalato solo la normale conversione LF→CRLF configurata nel working copy.
+- Non è stato lanciato il processo WPF in questa sessione: l'avvio apre il database reale e scrive i log in ProgramData. L'ultima prova runtime WPF documentata resta quella della Fase 2. Questa sessione verifica compilazione e risoluzione XAML, non un nuovo avvio visibile.
+
+## Fase 1 e 2 conservate
+
+- Host WPF, MVVM, Dependency Injection, Serilog, configurazione validata, gestione errori e chiusura ordinata.
+- `AppDataPaths` centralizza i percorsi; `Core` non dipende da WPF o tecnologie di persistenza.
+- `RistoManagerDbContext` viene creato per operazione con `AddDbContextFactory`, senza singleton di contesto.
+- `DatabaseInitializer` applica le migrations idempotenti con `Migrate`, attiva WAL e converte gli errori in `DatabaseInitializationException`.
+- Connessioni EF usano foreign keys, busy timeout configurabile e `synchronous=FULL`.
+- SQLite conserva `decimal` come testo; funzioni e collation invariant-culture coprono comparazioni e ordinamenti senza conversione a `double`. Scala monetaria e arrotondamenti sono ancora da definire prima di introdurre i campi economici.
+
+## Funzioni mancanti e limiti
+
+- Nessuna gestione di ingredienti, fornitori, acquisti, storico prezzi, ricette, unità, food cost o menu.
+- Nessuna gestione di fatture/documenti/OCR, spese, dashboard/report o AI.
+- Nessun installer, pubblicazione self-contained, aggiornamento o disinstallazione.
+- Policy ACL approvata non ancora applicata dall'installer; test con account Windows standard mancante.
+- Nessuna prova di recovery dopo terminazione forzata o guasto hardware; da eseguire prima del rilascio. Il ramo di rollback automatico in caso di errore durante il restore non ha ancora un test di guasto dedicato.
+- La retention per copie locali gestite non sostituisce la responsabilità dell'utente di conservare copie esterne e verificare periodicamente il supporto.
+- L'applicazione resta una shell tecnica; non usarla per dati di ristoranti o come prodotto commerciale.
 
 ## Dipendenze NuGet e tool
 
@@ -49,42 +78,6 @@ Il prodotto non è pronto per dati reali. La **Fase 3 — Backup e ripristino** 
 - UnitTests e IntegrationTests: Microsoft.NET.Test.Sdk 17.14.1, xunit 2.9.3, xunit.runner.visualstudio 3.1.4, coverlet.collector 6.0.4.
 - `.config/dotnet-tools.json`: `dotnet-ef` 10.0.12.
 
-Design e `dotnet-ef` sono strumenti di sviluppo richiesti per generare e verificare migrations; non sostituiscono il provider runtime. Le versioni EF sono allineate a 10.0.12. Non è stato aggiunto un servizio o backend remoto.
-
-## Verifiche eseguite
-
-Restore completato. Per evitare avvisi del feed di audit vulnerabilità non raggiungibile in questo ambiente, il restore finale ha usato `-p:NuGetAudit=false`; tale proprietà è stata applicata solo al comando, non alla configurazione del repository. Il pacchetto Design e il tool sono stati ripristinati dopo aver abilitato l'accesso al feed NuGet.
-
-Build riuscita di tutti gli otto progetti, **0 errori e 0 avvisi**:
-
-    dotnet build RistoManager.slnx --no-restore --verbosity minimal --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
-
-Test riusciti, **19 superati, 0 falliti**: 5 unit test e 14 test d'integrazione.
-
-    dotnet test RistoManager.slnx --no-build --no-restore --verbosity minimal --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
-
-I test d'integrazione usano SQLite reale su database temporanei e verificano inizializzazione/riapertura e riapplicazione migration, foreign keys, WAL, timeout 7 secondi, `synchronous=FULL`, rollback, context distinti, errore filesystem e precisione/comparazione/ordinamento decimal sotto `it-IT`. Il test decimal inserisce anche una stringa non numerica nel database temporaneo e verifica che l'ordinamento resti totale senza eccezioni native.
-
-Verifica migration:
-
-    dotnet tool run dotnet-ef migrations list --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --no-build
-    dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --no-build
-
-La migration `PersistenceFoundation` è stata trovata; il model snapshot è coerente e non ci sono modifiche pendenti.
-
-La UI è stata avviata realmente su Windows: la finestra `RistoManager` ha mostrato il messaggio iniziale e lo stato di avvio. L'inizializzazione ha creato il database nel percorso ProgramData configurato; la finestra è stata chiusa dopo la verifica. La migration non crea entità gestionali. La directory ProgramData ha ACL ereditati; l'esecuzione è stata verificata con l'account corrente, non con un account standard separato. Non è stato creato il gruppo locale né modificato l'ACL del sistema durante questa fase. Il provisioning di `RistoManagerDataUsers` è responsabilità futura dell'installer.
-
-Lo script ACL è stato analizzato dal parser PowerShell e la sua anteprima `-WhatIf` ha elencato gruppo, membro, directory e assegnazioni previste senza creare file o cambiare ACL. In questo ambiente `Get-LocalGroup` termina con `NullReferenceException` quando interroga il database SAM; per la sola anteprima è stato stubbed il risultato di quella lettura. Non sono state eseguite operazioni di gruppo o ACL reali.
-
-## Limiti e verifiche aperte
-
-1. Integrare nell'installer `scripts/Set-RistoManagerDataAccess.ps1`, passare gli account autorizzati e provare inizializzazione e scrittura con un account membro non amministratore. Lo script ha superato parsing e anteprima `-WhatIf`; l'esecuzione reale non è stata fatta perché richiede l'installer elevato e il database SAM di questo ambiente non è interrogabile.
-2. La Fase 3 backup/restore non è implementata. WAL crea file `-wal`/`-shm`: non conservare dati reali prima di backup e ripristino verificati.
-3. La migration non contiene schema applicativo per scelta di perimetro. Ingredienti, fornitori, acquisti e `PurchaseItem` saranno modellati dopo l'analisi dei relativi requisiti, senza placeholder.
-4. Non sono state eseguite prove di carico o di arresto anomalo per `synchronous=FULL` e busy timeout.
-5. Non sono ancora implementati error mapping per CRUD, vincoli di dominio, concorrenza applicativa o servizi di persistenza.
-6. La scala monetaria e gli arrotondamenti verranno definiti con i campi economici effettivi; il mapping SQLite testato conserva il `decimal` esatto.
-
 ## Prossimo passo
 
-La Fase 3 (backup, verifica e ripristino compatibili con WAL) è il prossimo elemento della roadmap, ma **non è stata avviata**. La verifica ACL standard della Fase 2 resta da completare. Non inserire dati reali.
+La prossima fase proposta è la Fase 4: analizzare il modello dati e implementare ingredienti, fornitori, acquisti e storico prezzi. Attendere la conferma dell'utente prima di iniziarla. Prima di qualunque uso con dati reali restano comunque necessari il modello gestionale e il provisioning/verifica dei permessi tramite installer.

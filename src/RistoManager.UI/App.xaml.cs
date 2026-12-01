@@ -130,12 +130,16 @@ public partial class App : System.Windows.Application
             services.AddSingleton(_settings);
 
             services.AddApplication();
-            services.AddInfrastructure(ReadDatabaseOptions(context.Configuration));
+            services.AddInfrastructure(
+                ReadDatabaseOptions(context.Configuration),
+                ReadDatabaseBackupSettings(context.Configuration));
             services.AddAI();
             services.AddDocuments();
 
             services.AddSingleton<MainWindow>();
             services.AddTransient<MainViewModel>();
+            services.AddSingleton<AutomaticDatabaseBackupStatus>();
+            services.AddHostedService<AutomaticDatabaseBackupHostedService>();
         })
         .Build();
 
@@ -286,5 +290,42 @@ public partial class App : System.Windows.Application
         return new SqliteDatabaseOptions(
             AppDataPaths.FromCommonApplicationData(),
             busyTimeoutSeconds).Validate();
+    }
+
+    private static DatabaseBackupSettings ReadDatabaseBackupSettings(IConfiguration configuration)
+    {
+        var automaticEnabledValue = configuration["Backups:AutomaticEnabled"];
+        var automaticEnabled = DatabaseBackupSettings.DefaultAutomaticEnabled;
+        if (!string.IsNullOrWhiteSpace(automaticEnabledValue)
+            && !bool.TryParse(automaticEnabledValue, out automaticEnabled))
+        {
+            throw new InvalidOperationException("Backups:AutomaticEnabled deve essere true o false.");
+        }
+
+        var intervalHours = ReadPositiveIntegerSetting(
+            configuration["Backups:AutomaticIntervalHours"],
+            DatabaseBackupSettings.DefaultAutomaticIntervalHours,
+            "Backups:AutomaticIntervalHours");
+        var retentionCount = ReadPositiveIntegerSetting(
+            configuration["Backups:RetentionCount"],
+            DatabaseBackupSettings.DefaultRetentionCount,
+            "Backups:RetentionCount");
+
+        return new DatabaseBackupSettings(automaticEnabled, intervalHours, retentionCount).Validate();
+    }
+
+    private static int ReadPositiveIntegerSetting(string? value, int defaultValue, string settingName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return defaultValue;
+        }
+
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var result))
+        {
+            throw new InvalidOperationException($"{settingName} deve essere un numero intero.");
+        }
+
+        return result;
     }
 }

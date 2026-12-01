@@ -5,13 +5,15 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="RistoManager"
-        Height="450"
-        Width="800"
-        WindowStartupLocation="CenterScreen">
+        Height="520"
+        Width="900"
+        WindowStartupLocation="CenterScreen"
+        Loaded="MainWindow_Loaded">
 
     <Grid Background="#F5F5F5">
         <StackPanel HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
+                    VerticalAlignment="Center"
+                    Width="720">
 
             <TextBlock Text="{Binding WelcomeMessage}"
                        FontSize="24"
@@ -22,7 +24,39 @@
             <TextBlock Text="{Binding StatusMessage}"
                        FontSize="16"
                        Foreground="#666666"
-                       HorizontalAlignment="Center"/>
+                       HorizontalAlignment="Center"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       Margin="0,0,0,20"/>
+
+            <TextBlock Text="Backup e ripristino"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="#333333"
+                       Margin="0,0,0,8"/>
+
+            <TextBlock Text="{Binding BackupStatusMessage}"
+                       FontSize="14"
+                       Foreground="#666666"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,16"/>
+
+            <WrapPanel HorizontalAlignment="Center">
+                <Button Content="Crea backup locale"
+                        Command="{Binding CreateLocalBackupCommand}"
+                        Padding="16,9"
+                        Margin="0,0,10,10"/>
+                <Button Content="Salva copia su altro supporto…"
+                        Click="ExternalBackup_Click"
+                        IsEnabled="{Binding CanInteract}"
+                        Padding="16,9"
+                        Margin="0,0,10,10"/>
+                <Button Content="Ripristina da backup…"
+                        Click="RestoreBackup_Click"
+                        IsEnabled="{Binding CanInteract}"
+                        Padding="16,9"
+                        Margin="0,0,0,10"/>
+            </WrapPanel>
 
         </StackPanel>
     </Grid>

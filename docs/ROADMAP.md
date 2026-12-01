@@ -1,13 +1,13 @@
 # Roadmap
 
-Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository” indica solo codice o pacchetti trovati; una fase è completata solo con criteri d'uscita verificati. La Fase 1 è consolidata nel commit `b8492ad`. La Fase 2 ha una fondazione EF Core/SQLite verificata; il provisioning ACL approvato e la prova con un account Windows standard restano aperti.
+Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository” indica solo codice o pacchetti trovati; una fase è completata solo con criteri d'uscita verificati. La Fase 2 è consolidata in `a9243a5`. La policy ACL approvata è documentata; il provisioning dall'installer e la prova con un account Windows standard restano aperti.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
 | 0 | Requisiti e architettura | Requisiti e documenti permanenti disponibili. Le decisioni sul modello gestionale, sulle scale monetarie e sulle query storiche restano assegnate alle fasi che introducono tali dati. |
 | 1 | Fondamenta WPF, MVVM, host/DI, log, errori e test | Completata e consolidata in `b8492ad`: build, 11 test e avvio WPF verificati. |
 | 2 | Fondazione locale EF Core, SQLite e migrations | Infrastruttura implementata e verificata: build senza avvisi, 19 test, migration di baseline e avvio WPF. Nessuna entità gestionale o tabella dimostrativa. Policy ACL approvata (`RistoManagerDataUsers`) e script di provisioning con anteprima verificata; esecuzione reale e verifica con account standard restano da fare con l'installer. Nessun dato reale va inserito. |
-| 3 | Backup e ripristino | Non implementata; deve precedere l'uso del database con dati reali. |
+| 3 | Backup e ripristino | Implementata; build senza avvisi/errori e 30 test superati. Il progetto WPF compila; l'avvio runtime non è stato ripetuto perché scrive su ProgramData. I dati reali restano vietati finché non saranno completate le funzioni gestionali e la verifica ACL. |
 | 4 | Ingredienti, fornitori, acquisti e storico prezzi | Non implementata. |
 | 5 | Ricette, unità e food cost | Non implementata. |
 | 6 | Menu, marginalità e simulazioni | Non implementata. |
@@ -44,10 +44,13 @@ Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository”
 
 ### Fase 3 — Backup e ripristino
 
-- Backup manuale/automatico compatibile con WAL, rotazione di più copie e scelta di destinazione esterna.
-- Verifica di integrità prima e dopo il backup; ripristino controllato con conferma e piano di recupero in caso di errore.
-- Backup preventivo per migrazioni rischiose; prove di restore su copie isolate riuscite.
-- Nessun utilizzo con dati reali prima del completamento di questa fase.
+- Backup manuali locali e su destinazione selezionata; copie gestite in `Data\Backups`, con policy configurabile (predefinito: automatico ogni 24 ore, 30 copie conservate).
+- Backup automatico controllato all'apertura della finestra e poi periodicamente, senza impedire l'apertura del gestionale se il backup programmato fallisce; errore mostrato nella UI e registrato.
+- Copia consistente da SQLite Online Backup API compatibile con WAL, verifica `integrity_check`, `foreign_key_check` e compatibilità della cronologia migrations; il file pubblicato è completato in un file temporaneo e spostato solo dopo la verifica.
+- Ripristino selezionato e confermato dall'utente, validato prima di toccare il database attivo; creazione di una copia di sicurezza, migrazioni necessarie, verifica finale e recupero automatico in caso di errore.
+- Backup obbligatorio prima di applicare migrations a un database già esistente; se fallisce, l'inizializzazione si interrompe senza applicare la migration.
+- Test d'integrazione con database temporanei isolati; non testare mai il ripristino sul database ProgramData.
+- La fase tecnica di backup è verificata con test SQLite. Non inserire dati reali: schema gestionale, installer e verifica ACL con account standard sono ancora mancanti.
 
 ### Fase 4 — Anagrafiche e acquisti
 
@@ -100,4 +103,4 @@ Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository”
 
 ## Prossimo passo
 
-La fondazione della Fase 2 è stata implementata. Prima di dichiararla completamente chiusa resta la verifica dei permessi con un account standard; la fase non ha aggiunto schema gestionale. La Fase 3 (backup e ripristino verificati) è il passo successivo ma non è stata avviata. Nessun dato reale va inserito prima di completarla.
+La Fase 3 è implementata; build e test sono verificati. L'avvio WPF runtime non è stato ripetuto in questa sessione per non scrivere nel database e nei log ProgramData. Il passo successivo proposto è analizzare il modello per la Fase 4 (ingredienti, fornitori, acquisti e storico prezzi), previa conferma dell'utente. La verifica ACL con un account standard resta aperta; non inserire dati reali.
