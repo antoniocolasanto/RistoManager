@@ -72,7 +72,7 @@ Dipendenze consentite: Application → Core; Infrastructure → Application + Co
 
 ### Persistenza
 
-SQLite tramite EF Core. Database previsto in `C:\ProgramData\RistoManager\Data\ristomanager.db`; log in `C:\ProgramData\RistoManager\Logs`. Crea directory e permessi Windows senza richiedere privilegi amministrativi non necessari. Configura foreign keys, WAL, busy timeout, transazioni, indici, migrations, vincoli e concorrenza. Definisci e documenta le impostazioni di durabilità. Non usare `EnsureCreated` insieme alle migrations. In WPF usa `DbContext` di breve durata, non un contesto globale.
+SQLite tramite EF Core. Database previsto in `C:\ProgramData\RistoManager\Data\ristomanager.db`; log in `C:\ProgramData\RistoManager\Logs`. La policy approvata assegna l'accesso tramite il gruppo Windows locale `RistoManagerDataUsers`: l'installer dovrà creare/verificare il gruppo, aggiungervi gli account autorizzati e concedere `Modify` soltanto alle directory `Data` e `Logs`, senza scrittura al gruppo integrato `Users`. L'applicazione non deve elevare i privilegi né cambiare ACL a ogni avvio; deve segnalare chiaramente errori di accesso. Configura foreign keys, WAL, busy timeout, transazioni, indici, migrations, vincoli e concorrenza. Definisci e documenta le impostazioni di durabilità. Non usare `EnsureCreated` insieme alle migrations. In WPF usa `DbContext` di breve durata, non un contesto globale.
 
 I test usano database temporanei isolati, mai il database reale.
 

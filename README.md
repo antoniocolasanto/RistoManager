@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti. L'obiettivo è aiutare 
 
 ## Stato attuale
 
-La Fase 1 delle fondamenta applicative è stata completata e verificata nel working tree: la solution compila, i test di configurazione e percorsi passano e la finestra WPF si avvia. Il progetto resta una base tecnica: non contiene ancora le funzioni gestionali, un modello dati, un `DbContext` o migrations. Non è pronto per gestire dati reali né per la distribuzione commerciale.
+La Fase 1 è consolidata nel branch `main`. La Fase 2 ha aggiunto e verificato l'infrastruttura EF Core/SQLite, l'inizializzazione idempotente, la factory di contesti brevi e una migration di baseline. Il database locale è stato inizializzato nel percorso previsto; il modello applicativo è intenzionalmente privo di entità e tabelle gestionali. Non sono disponibili funzioni CRUD e il prodotto non è pronto per dati reali o distribuzione commerciale.
 
 Lo stato verificato e i limiti dell'audit sono descritti in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md). Requisiti, architettura e criteri delle fasi sono in `docs/`.
 
@@ -44,19 +44,22 @@ docs/
 Per lavorare sul progetto serve Windows e il .NET 10 SDK con il targeting pack WPF. Da PowerShell, nella cartella del repository:
 
 ```powershell
+dotnet tool restore
 dotnet restore RistoManager.slnx --ignore-failed-sources --disable-parallel --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false
 dotnet build RistoManager.slnx --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
 dotnet test RistoManager.slnx --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
+dotnet tool run dotnet-ef migrations list --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
+dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
 dotnet run --project src/RistoManager.UI/RistoManager.UI.csproj --no-build
 ```
 
-Questi sono i comandi verificati in questa checkout. Le opzioni seriali hanno evitato il blocco di MSBuild sui build annidati in questo ambiente; il testhost richiede accesso alla comunicazione locale. I risultati sono registrati in `docs/PROJECT_STATUS.md`.
+Questi sono i comandi verificati in questa checkout. Le opzioni seriali hanno evitato il blocco di MSBuild sui build annidati in questo ambiente; il testhost richiede accesso alla comunicazione locale. `dotnet-ef` è fissato nel manifest locale alla versione 10.0.12. Per creare future migrations usa il progetto Infrastructure; la factory di design-time punta a una cartella temporanea e non al database del ristorante.
 
 ## Dati e log
 
-Il percorso previsto per il futuro database è `C:\ProgramData\RistoManager\Data\ristomanager.db`. La creazione e la configurazione del database non sono implementate. Il codice attuale tenta di scrivere i log giornalieri in `C:\ProgramData\RistoManager\Logs`; la gestione dei permessi e del caso in cui la cartella non sia scrivibile deve essere consolidata prima della distribuzione.
+Il database si trova in `C:\ProgramData\RistoManager\Data\ristomanager.db`; i log giornalieri sono in `C:\ProgramData\RistoManager\Logs`. All'avvio vengono applicate le migrations EF Core. Al momento la baseline crea solo i metadati di versionamento EF Core, senza entità o tabelle gestionali. L'inizializzazione usa WAL, foreign keys abilitate, busy timeout di 5 secondi e `synchronous=FULL`.
 
-Non usare il progetto con dati reali. Prima di farlo dovranno essere completate persistenza, migrations, backup verificabili e ripristino controllato.
+Non usare il progetto con dati reali. La policy ACL approvata prevede il gruppo Windows locale `RistoManagerDataUsers`, con `Modify` solo su `Data` e `Logs`; `scripts/Set-RistoManagerDataAccess.ps1` prepara il provisioning e supporta `-WhatIf`, ma l'esecuzione reale dall'installer e la verifica con un account non amministratore non sono ancora state fatte. Restano inoltre da realizzare il modello gestionale e le relative operazioni; il backup e il ripristino della Fase 3 sono obbligatori prima di conservare dati reali.
 
 ## Documenti di progetto
 

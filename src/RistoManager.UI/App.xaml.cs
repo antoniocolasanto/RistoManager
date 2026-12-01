@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using RistoManager.AI;
 using RistoManager.Application;
 using RistoManager.Application.Configuration;
+using RistoManager.Application.Persistence;
 using RistoManager.Documents;
 using RistoManager.Infrastructure;
 using RistoManager.Infrastructure.Storage;
@@ -45,6 +46,9 @@ public partial class App : System.Windows.Application
         {
             _host = CreateHost();
             await _host.StartAsync();
+            await _host.Services
+                .GetRequiredService<IDatabaseInitializer>()
+                .InitializeAsync();
 
             var mainWindow = _host.Services.GetRequiredService<MainWindow>();
             mainWindow.DataContext = _host.Services.GetRequiredService<MainViewModel>();
@@ -62,8 +66,12 @@ public partial class App : System.Windows.Application
                 ? "La registrazione su file non è disponibile."
                 : $"Log: {_logDirectory}";
 
+            var startupMessage = ex is DatabaseInitializationException
+                ? "Impossibile inizializzare l'archivio locale. Verificare lo spazio disponibile e i permessi della cartella dati."
+                : "Impossibile avviare RistoManager.";
+
             MessageBox.Show(
-                $"Impossibile avviare RistoManager. {logLocation}",
+                $"{startupMessage} {logLocation}",
                 "Errore di avvio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -122,7 +130,7 @@ public partial class App : System.Windows.Application
             services.AddSingleton(_settings);
 
             services.AddApplication();
-            services.AddInfrastructure();
+            services.AddInfrastructure(ReadDatabaseOptions(context.Configuration));
             services.AddAI();
             services.AddDocuments();
 
@@ -257,5 +265,26 @@ public partial class App : System.Windows.Application
         }
 
         return new AppRuntimeSettings(applicationName, shutdownTimeoutSeconds).Validate();
+    }
+
+    private static SqliteDatabaseOptions ReadDatabaseOptions(IConfiguration configuration)
+    {
+        var busyTimeoutValue = configuration["Database:BusyTimeoutSeconds"];
+        var busyTimeoutSeconds = SqliteDatabaseOptions.DefaultBusyTimeoutSeconds;
+
+        if (!string.IsNullOrWhiteSpace(busyTimeoutValue)
+            && !int.TryParse(
+                busyTimeoutValue,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out busyTimeoutSeconds))
+        {
+            throw new InvalidOperationException(
+                "Database:BusyTimeoutSeconds deve essere un numero intero.");
+        }
+
+        return new SqliteDatabaseOptions(
+            AppDataPaths.FromCommonApplicationData(),
+            busyTimeoutSeconds).Validate();
     }
 }

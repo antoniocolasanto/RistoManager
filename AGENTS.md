@@ -37,6 +37,7 @@ Mantieni le astrazioni essenziali e motivate. Non aggiungere repository, factory
 
 - Usa EF Core e migrations; non mescolare `EnsureCreated` con migrations.
 - Il percorso previsto del database è `C:\ProgramData\RistoManager\Data\ristomanager.db`, mai la cartella sorgente, `bin`, `obj` o `Program Files`.
+- La policy approvata per l'accesso condiviso è il gruppo Windows locale `RistoManagerDataUsers`. L'installer dovrà usare `scripts/Set-RistoManagerDataAccess.ps1` da processo elevato, passare gli account autorizzati e assegnare `Modify` soltanto a `Data` e `Logs`; non concedere scrittura al gruppo integrato `Users`. L'applicazione non deve elevare i privilegi né cambiare ACL a ogni avvio.
 - Non mantenere un `DbContext` globale per tutta la vita dell'app WPF: usa unità di lavoro brevi, con scope e transazioni chiari.
 - Configura foreign keys, WAL, busy timeout, indici, vincoli e durabilità esplicitamente. Le impostazioni effettive devono essere provate e documentate.
 - Prima che il database contenga dati reali, implementa backup e ripristino verificati. In modalità WAL non copiare il solo file principale ignorando WAL/SHM; usa un metodo SQLite coerente, verifica l'integrità e conserva più copie.

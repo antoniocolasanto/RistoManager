@@ -1,12 +1,12 @@
 # Roadmap
 
-Stato riferito alle verifiche del 27 novembre 2026. “Presente nel repository” indica solo codice o pacchetti trovati; una fase è completata solo con criteri d'uscita verificati. Il commit iniziale `d2c0b65` da solo non dimostrava il completamento della Fase 1, che è stata completata e verificata nel working tree.
+Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository” indica solo codice o pacchetti trovati; una fase è completata solo con criteri d'uscita verificati. La Fase 1 è consolidata nel commit `b8492ad`. La Fase 2 ha una fondazione EF Core/SQLite verificata; il provisioning ACL approvato e la prova con un account Windows standard restano aperti.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
-| 0 | Requisiti e architettura | Specifica disponibile; documenti permanenti creati con questo audit. Decisioni di persistenza e durabilità ancora aperte. |
-| 1 | Fondamenta WPF, MVVM, host/DI, log, errori e test | Completata nel working tree: build di tutti i progetti riuscita, 11 test superati, avvio WPF e scrittura del log verificati. |
-| 2 | Database, modello dati, EF Core, SQLite e migrations | Non implementata. Il provider SQLite è solo un riferimento NuGet. |
+| 0 | Requisiti e architettura | Requisiti e documenti permanenti disponibili. Le decisioni sul modello gestionale, sulle scale monetarie e sulle query storiche restano assegnate alle fasi che introducono tali dati. |
+| 1 | Fondamenta WPF, MVVM, host/DI, log, errori e test | Completata e consolidata in `b8492ad`: build, 11 test e avvio WPF verificati. |
+| 2 | Fondazione locale EF Core, SQLite e migrations | Infrastruttura implementata e verificata: build senza avvisi, 19 test, migration di baseline e avvio WPF. Nessuna entità gestionale o tabella dimostrativa. Policy ACL approvata (`RistoManagerDataUsers`) e script di provisioning con anteprima verificata; esecuzione reale e verifica con account standard restano da fare con l'installer. Nessun dato reale va inserito. |
 | 3 | Backup e ripristino | Non implementata; deve precedere l'uso del database con dati reali. |
 | 4 | Ingredienti, fornitori, acquisti e storico prezzi | Non implementata. |
 | 5 | Ricette, unità e food cost | Non implementata. |
@@ -35,11 +35,12 @@ Stato riferito alle verifiche del 27 novembre 2026. “Presente nel repository�
 
 ### Fase 2 — Database e migrations
 
-- Modello iniziale documentato e migration EF Core versionata; nessun `EnsureCreated`.
-- DB creato nel percorso previsto fuori dall'installazione; directory e permessi provati con account standard.
-- Foreign keys, WAL, busy timeout, durabilità, vincoli e indici sono configurati e testati.
-- `DbContext` ha durata breve e ogni test usa DB temporaneo isolato.
-- Scelta della scala monetaria e degli arrotondamenti approvata e coperta da test.
+- `DbContext`, factory singleton di contesti brevi e migration EF Core di baseline versionata; nessun `EnsureCreated`.
+- Il database viene inizializzato nel percorso previsto e riaperto; la baseline non crea tabelle applicative. Il modello Ingredienti/Fornitori/Acquisti resta alle fasi in cui i relativi requisiti vengono implementati, evitando entità fittizie o un modello anticipato.
+- Foreign keys, WAL, busy timeout, `synchronous=FULL`, gestione errori e idempotenza sono verificati con SQLite.
+- Ogni test di persistenza usa un file temporaneo isolato; la migration viene applicata e riapplicata.
+- La memorizzazione `decimal` conserva precisione in `TEXT`; confronto e ordinamento usano funzioni invariant-culture verificate. Le scale e gli arrotondamenti dei singoli campi economici saranno definiti quando si introdurranno quei campi.
+- Policy approvata: `RistoManagerDataUsers` riceve `Modify` solo su `Data` e `Logs`; il gruppo integrato `Users` non riceve scrittura. `scripts/Set-RistoManagerDataAccess.ps1` è disponibile e ha superato parser e anteprima `-WhatIf`; l'installer della Fase 11 dovrà invocarlo e verificare un account non amministratore.
 
 ### Fase 3 — Backup e ripristino
 
@@ -50,6 +51,7 @@ Stato riferito alle verifiche del 27 novembre 2026. “Presente nel repository�
 
 ### Fase 4 — Anagrafiche e acquisti
 
+- Definire e versionare il primo schema applicativo dopo l'analisi puntuale dei requisiti degli ingredienti, fornitori, acquisti e righe.
 - Ingredienti archiviabili senza perdita dei riferimenti, fornitori e recapiti, inserimento/modifica/ricerca.
 - Purchase e PurchaseItem registrano ogni evento e mantengono le righe anche a prezzo invariato.
 - Query per data/fornitore, confronto e rincari verificati con test SQLite.
@@ -92,9 +94,10 @@ Stato riferito alle verifiche del 27 novembre 2026. “Presente nel repository�
 ### Fase 11 — Distribuzione
 
 - Pubblicazione self-contained e installer su macchina Windows pulita senza SDK/IDE.
-- Permessi, aggiornamento con preservazione dati e disinstallazione senza cancellazione automatica del database provati.
+- Invocazione elevata di `scripts/Set-RistoManagerDataAccess.ps1` per creare/verificare `RistoManagerDataUsers`, aggiungere gli account autorizzati e limitare `Modify` a `Data` e `Logs`; prova con account membro non amministratore.
+- Aggiornamento con preservazione dati e disinstallazione senza cancellazione automatica del database provati.
 - Strategia di versionamento e migrazione dati integrata con backup.
 
 ## Prossimo passo
 
-La prossima fase è la **Fase 2**: progettare il modello dati iniziale, decidere rappresentazione monetaria e arrotondamenti, configurare EF Core/SQLite e creare migrations versionate con test su database temporanei. La Fase 3 (backup e ripristino verificati) deve essere completata prima di usare dati reali.
+La fondazione della Fase 2 è stata implementata. Prima di dichiararla completamente chiusa resta la verifica dei permessi con un account standard; la fase non ha aggiunto schema gestionale. La Fase 3 (backup e ripristino verificati) è il passo successivo ma non è stata avviata. Nessun dato reale va inserito prima di completarla.

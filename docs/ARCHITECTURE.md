@@ -2,7 +2,7 @@
 
 ## Stato del documento
 
-Questo documento descrive l'architettura richiesta e le decisioni da applicare quando si implementano le fasi. Nel commit `d2c0b65` erano presenti solo progetti di base e una shell WPF; il working tree ora completa e verifica la Fase 1 con impostazioni runtime validate, percorsi locali, host WPF, logging, gestione del ciclo di vita e test. Il database, i casi d'uso gestionali, il modello di dominio, le migrations, il backup, l'OCR e l'AI non risultano implementati. Le decisioni marcate **da validare** non sono implementazioni esistenti.
+Questo documento descrive l'architettura richiesta e le decisioni da applicare quando si implementano le fasi. La Fase 1 è consolidata nel commit `b8492ad`. La Fase 2 ha implementato e verificato l'infrastruttura EF Core/SQLite, la factory di contesti brevi e una migration di baseline vuota. Il modello non contiene ancora entità o tabelle gestionali; backup, OCR e AI restano fuori dalle fasi completate. La verifica degli ACL con un account Windows standard è ancora aperta. Le decisioni marcate **da validare** non sono implementazioni esistenti.
 
 ## Strati e dipendenze
 
@@ -40,25 +40,29 @@ I calcoli vivono in `Core` e accettano valori espliciti; non leggono la UI, il d
 
 Le famiglie di conversione sono massa, volume e conteggio. Conversioni si eseguono solo all'interno della stessa famiglia; massa↔volume necessita densità dell'ingrediente con fonte/valore esplicito. Modello e calcoli devono distinguere quantità acquistata, unità di confezione e quantità normalizzata usata in ricetta.
 
-SQLite non ha un tipo decimale nativo con semantica monetaria esatta. **Da validare prima della prima migration:** memorizzare importi in interi a scala fissa (definita per campo/unità di precisione) o scegliere un'altra rappresentazione esatta. Non usare floating point per dati monetari. Definire anche le regole di arrotondamento per valuta e imposte; verificare round-trip e query di ordinamento/confronto.
+SQLite non ha un tipo decimale nativo. EF Core SQLite memorizza `decimal` come testo per conservare la rappresentazione esatta e traduce confronti e ordinamenti tramite `ef_compare` e la collation `EF_DECIMAL`; non configurare `HasConversion<double>()`. Le verifiche con EF Core 10.0.12 hanno riprodotto un ordinamento errato con cultura `it-IT`, perché la collation predefinita dipendeva dalla cultura corrente. `SqliteConnectionInterceptor` registra quindi confronti invariant-culture basati su `decimal.TryParse` e una collation totale che non lascia propagare errori managed dalla callback nativa. I test verificano round-trip, uguaglianza, confronto, ordinamento ad alta precisione e dati non numerici sotto cultura italiana.
+
+Questa strategia evita conversioni approssimative e mantiene la precisione del tipo `decimal`. Non esistono ancora campi monetari applicativi: la scala/precisione ammessa e gli arrotondamenti di valuta, quantità, imponibile, imposta e riga dovranno essere definiti con i requisiti delle rispettive entità, prima di introdurle. I calcoli economici rimangono in C#; non affidare al database aggregazioni o calcoli di denaro. Il provider SQLite non applica le faccette di scala/precisione come un database con tipo `DECIMAL(p,s)`.
 
 Il food cost storico usa ultimo prezzo a data. Il margine riportato è prezzo di vendita meno costo ingredienti, con denominazione esplicita “margine sugli ingredienti”; non è utile netto né tiene conto di personale, affitto, imposte o altre spese se non modellate.
 
 ## EF Core e ciclo di vita WPF
 
-Infrastructure è l'unico progetto che configura EF Core e conosce il provider. Il `DbContext` deve essere breve e confinato a un caso d'uso/unità di lavoro. In WPF sono adatti `IDbContextFactory<TContext>` o scope brevi gestiti dai servizi applicativi; non registrare né condividere un singleton `DbContext`.
+Infrastructure è l'unico progetto che configura EF Core e conosce il provider. `AddDbContextFactory<RistoManagerDbContext>` è registrato nel container singleton, ma ogni `CreateDbContext()` restituisce un contesto distinto da disporre al termine dell'operazione; non registrare né condividere un singleton `DbContext`. I ViewModel non conoscono né factory né context.
 
-Usare migrations versionate; `EnsureCreated` non è compatibile con il flusso migrations e non va usato. Applicare migrazioni con gestione errori e, prima di una migrazione potenzialmente rischiosa, backup verificato. Aggiungere chiavi esterne, indici per query temporali e filtri frequenti, vincoli di integrità e strategia di concorrenza dopo aver definito il modello.
+Usare migrations versionate; `EnsureCreated` non è compatibile con il flusso migrations e non va usato. `PersistenceFoundation` è una migration iniziale vuota: registra soltanto la versione tramite i metadati EF, senza tabelle applicative. Il modello gestionale sarà aggiunto quando i requisiti di Ingredienti/Fornitori/Acquisti saranno analizzati nella fase dedicata; non usare tabelle fittizie in produzione. La factory di design-time usa una directory temporanea e non il database del ristorante. L'inizializzatore applica le migration in modo idempotente e converte i guasti in `DatabaseInitializationException` con percorso e causa, registrati da Serilog.
 
-Percorsi previsti: DB `C:\ProgramData\RistoManager\Data\ristomanager.db`; log `C:\ProgramData\RistoManager\Logs`. Le directory devono essere create con permessi minimi necessari per l'utente dell'applicazione. La configurazione deve essere leggibile e non dipendere dalla cartella di installazione o del repository.
+EF Core/Microsoft.Data.Sqlite non offre I/O asincrono reale: gli API ADO.NET `Async` eseguono in modo sincrono. L'inizializzazione è quindi delegata a un worker tramite `Task.Run` prima di mostrare la finestra. Anche i futuri casi d'uso devono impedire l'esecuzione SQLite sul thread UI; non usare `Task.WhenAll` sullo stesso `DbContext`.
+
+Percorsi previsti: DB `C:\ProgramData\RistoManager\Data\ristomanager.db`; log `C:\ProgramData\RistoManager\Logs`. **Decisione approvata:** l'installer userà il gruppo Windows locale `RistoManagerDataUsers`, vi aggiungerà gli account autorizzati e concederà `Modify` soltanto a `Data` e `Logs`; non concederà scrittura al gruppo integrato `Users`. Lo script `scripts/Set-RistoManagerDataAccess.ps1` prepara il provisioning e accetta `-WhatIf`; il parser e l'anteprima sono stati verificati, ma non è stata eseguita una modifica ACL reale né una prova con un account membro non amministratore. L'app crea le directory quando può scriverle e segnala gli errori, ma non eleva privilegi né modifica ACL a ogni avvio. La configurazione non dipende dalla cartella di installazione o del repository.
 
 ## SQLite, WAL e durabilità
 
-Configurazione prevista da provare all'apertura di ogni connessione: foreign keys abilitate, WAL, busy timeout e livello di durabilità dichiarato. WAL consente lettori e writer con maggiore concorrenza, ma introduce file `-wal` e `-shm`; un backup ottenuto copiando solo il file `.db` aperto può omettere transazioni confermate.
+Configurazione implementata e verificata: foreign keys abilitate via connection string; WAL attivato in modo idempotente durante l'inizializzazione; busy timeout predefinito di 5 secondi impostato sia per i comandi sia con `PRAGMA busy_timeout`; `synchronous=FULL` impostato su ogni connessione EF aperta. `FULL` privilegia la durabilità a costo di throughput; le prestazioni non sono state misurate con carico realistico. WAL consente lettori e writer con maggiore concorrenza, ma introduce file `-wal` e `-shm`; un backup ottenuto copiando solo il file `.db` aperto può omettere transazioni confermate.
 
-**Proposta da validare con prove di carico e arresto anomalo:** usare `synchronous=FULL` per privilegiare la durabilità; misurare i tempi con il carico realistico prima del rilascio. Se si sceglie `NORMAL`, documentare esplicitamente il rischio di perdere le transazioni più recenti in caso di perdita di alimentazione, pur preservando la coerenza del database. Il busy timeout deve essere configurabile e verificato con più accessi concorrenti.
+**Decisione Fase 2:** usare `synchronous=FULL` per privilegiare la durabilità. Il test verifica il valore effettivo su una connessione SQLite; prove di carico e arresto anomalo non sono state eseguite, quindi il throughput resta da misurare prima del rilascio. Il busy timeout è configurabile e il suo valore è verificato; la contesa tra più processi deve ancora essere provata.
 
-Per backup e ripristino usare una procedura SQLite coerente con WAL (ad esempio API di backup SQLite/EF provider o altra procedura validata), verificare integrità, mantenere più copie, permettere una destinazione esterna e richiedere conferma prima della sostituzione del database in ripristino. Mai testare il ripristino sul database reale.
+Per backup e ripristino usare una procedura SQLite coerente con WAL (ad esempio API di backup SQLite/EF provider o altra procedura validata), verificare integrità, mantenere più copie, permettere una destinazione esterna e richiedere conferma prima della sostituzione del database in ripristino. Mai testare il ripristino sul database reale. La Fase 3 è necessaria prima di usare il database con dati del ristorante.
 
 ## Avvio, host e logging
 
@@ -75,17 +79,25 @@ Documents separa estrazione diretta del testo PDF, OCR locale e parsing determin
 ## Test
 
 - **Unitari:** dominio e calcoli economici, conversioni, arrotondamenti, prezzi a data, casi senza prezzo, versioni ricetta e validazioni; nessun database reale.
-- **Integrazione:** SQLite temporaneo isolato, migrations, vincoli, transazioni, storicizzazione di acquisti con prezzi uguali, query temporali, WAL/backup e ripristino.
+- **Integrazione:** SQLite temporaneo isolato, inizializzazione/ripertura e riapplicazione migrations, PRAGMA, transazioni e precisione `decimal`. Le tabelle probe per verificare transazioni/decimal esistono soltanto nel database temporaneo del test. Vincoli relazionali, acquisti, query temporali e backup restano da testare quando sarà definito il modello.
 - **UI/avvio:** risoluzione DI, gestione avvio/chiusura e percorsi con permessi realistici, quando l'infrastruttura di test lo consente.
 
-Il commit `d2c0b65` conteneva due test vuoti. Nel working tree i test unitari verificano valori predefiniti e validazione delle impostazioni runtime; i test d'integrazione verificano risoluzione dei percorsi e creazione isolata delle directory temporanee. Sono passati 5 test unitari e 6 d'integrazione. Non verificano ancora migrations, database o comportamento di dominio, che non sono implementati.
+Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unitari e 6 test di percorsi. La Fase 2 aggiunge verifiche d'integrazione SQLite reali; la suite attuale comprende 5 unit test e 14 test d'integrazione. I test verificano il provider e la baseline, non un modello gestionale ancora assente.
 
 ## Decisioni aperte prima dell'implementazione
 
-1. Scala esatta SQLite per prezzi unitari, quantità e importi; arrotondamenti fiscali e valuta.
-2. Regole per snapshot economici/storici di `PurchaseItem`, aliquote e modifiche anagrafiche.
+1. Scale, precisione e arrotondamenti dei futuri campi economici; la baseline non contiene importi.
+2. Snapshot economici/storici di `PurchaseItem`, aliquote e modifiche anagrafiche.
 3. Rappresentazione delle versioni ricetta e metodo predefinito dei prezzi (ultimo acquisto; costo medio ponderato futuro).
-4. Valore timeout SQLite e impostazione `synchronous` dopo prove sul carico reale.
-5. Strategia concreta di backup, retention, verifica e ripristino, prima di conservare dati reali.
-6. OCR locale e licenze/dimensione dei componenti documentali; sono scelte non ancora fatte.
-7. Modello Ollama compatibile con hardware minimo; l'integrazione è opzionale e può arrivare dopo le funzioni gestionali.
+4. Prove di carico per busy timeout 5s e `synchronous=FULL`; non eseguite in questa fase.
+5. Integrazione dello script di provisioning nell'installer e prova ACL con un account membro non amministratore; policy approvata, anteprima verificata, esecuzione reale ancora da fare.
+6. Strategia concreta di backup, retention, verifica e ripristino, prima di conservare dati reali.
+7. OCR locale e licenze/dimensione dei componenti documentali; sono scelte non ancora fatte.
+8. Modello Ollama compatibile con hardware minimo; l'integrazione è opzionale e può arrivare dopo le funzioni gestionali.
+
+## Riferimenti provider
+
+- [Limitazioni SQLite EF Core](https://learn.microsoft.com/ef/core/providers/sqlite/limitations) e [mappature SQLite](https://learn.microsoft.com/ef/core/providers/sqlite/functions): mapping/testo e traduzioni `decimal` del provider.
+- [Limitazioni asincrone Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/async): gli API asincroni eseguono in modo sincrono.
+- [Issue EF Core #37432](https://github.com/dotnet/efcore/issues/37432) e [#38870](https://github.com/dotnet/efcore/issues/38870): dipendenza della collation dalla cultura e rischio di eccezioni nella callback; coperti dal comparatore locale e dai test.
+- SQLite non supporta lo script di migration idempotente; prima di modifiche schema rischiose occorre uno script verificato e un backup della Fase 3.
