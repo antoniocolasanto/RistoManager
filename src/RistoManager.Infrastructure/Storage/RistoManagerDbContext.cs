@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RistoManager.Core.Domain;
 
 namespace RistoManager.Infrastructure.Storage;
 
@@ -8,4 +9,17 @@ namespace RistoManager.Infrastructure.Storage;
 /// </summary>
 public sealed class RistoManagerDbContext(DbContextOptions<RistoManagerDbContext> options) : DbContext(options)
 {
+    public DbSet<Ingredient> Ingredients => Set<Ingredient>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<Recipe> Recipes => Set<Recipe>();
+    public DbSet<RecipeVersion> RecipeVersions => Set<RecipeVersion>();
+    public DbSet<RecipeLine> RecipeLines => Set<RecipeLine>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(RistoManagerDbContext).Assembly);
+        base.OnModelCreating(modelBuilder);
+    }
 }

@@ -1,72 +1,88 @@
 # RistoManager
 
-Gestionale desktop Windows offline-first per ristoranti. L'obiettivo è aiutare il ristoratore a registrare acquisti e spese, controllare l'andamento dei prezzi degli ingredienti e valutare costi e redditività di ricette e piatti.
+Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 10 e WPF. Registra ingredienti, fornitori e acquisti; conserva lo storico dei prezzi e calcola in modo deterministico costi e food cost delle ricette.
 
-## Stato attuale
+## Stato verificato
 
-Le Fasi 1 e 2 sono consolidate nel branch `main`; la Fase 3 implementa backup e ripristino SQLite. Build e test sono riusciti; il progetto WPF compila, ma il suo avvio runtime non è stato ripetuto in questa sessione perché usa il database e i log in ProgramData. Il database locale usa EF Core e una migration di baseline; il modello applicativo è intenzionalmente privo di entità e tabelle gestionali. Non sono disponibili funzioni CRUD e il prodotto non è pronto per dati reali o distribuzione commerciale.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono implementate: anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 47 test (14 unitari, 33 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
-Lo stato verificato e i limiti dell'audit sono descritti in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md). Requisiti, architettura e criteri delle fasi sono in `docs/`.
+Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
-## Tecnologie previste
+## Funzioni presenti
 
-- C# e .NET 10, WPF e MVVM con CommunityToolkit.Mvvm.
+- Ingredienti con categoria, descrizione, unità e nutrienti opzionali; ricerca, modifica e archiviazione reversibile.
+- Fornitori e recapiti; archiviazione senza perdere gli acquisti pregressi.
+- Inserimento manuale di acquisti e righe; ogni riga resta nello storico anche se il prezzo coincide con uno precedente.
+- Consultazione dello storico e confronto per fornitore; variazione percentuale rispetto all'acquisto precedente.
+- Ricette versionate con data di efficacia, porzioni, ingredienti e snapshot dei nomi e dei dati nutrizionali.
+- Costo totale e per porzione, food cost, margine lordo sugli ingredienti e prezzo suggerito per food cost obiettivo.
+- Prezzi storici “alla data”: usa l'acquisto più recente non successivo alla data e segnala i prezzi mancanti; non usa acquisti futuri.
+- Backup locali manuali e automatici, verifica e ripristino controllato.
+
+Fatture e OCR, spese, menu, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
+
+## Tecnologie
+
+- C# e .NET 10, WPF, MVVM e CommunityToolkit.Mvvm.
 - Microsoft.Extensions.Hosting e Dependency Injection.
-- Entity Framework Core con SQLite per la persistenza locale.
-- Serilog per i log locali.
-- xUnit per test unitari e d'integrazione.
-- Ollama locale e facoltativo per le funzioni AI future.
+- Entity Framework Core con SQLite; migrations versionate.
+- Serilog per log locali; xUnit per test unitari e d'integrazione.
+- Ollama locale e facoltativo per una fase futura.
 
-Le scelte principali sono mantenere il funzionamento gestionale offline, conservare i dati sul computer del ristorante e usare calcoli economici deterministici in C#. L'AI non deve scrivere nel database né sostituire i calcoli.
-
-## Struttura del repository
+## Struttura
 
 ```text
 src/
-  RistoManager.Core/             Dominio e regole indipendenti dalla UI
+  RistoManager.Core/             Dominio, unità e calcoli economici
   RistoManager.Application/      Casi d'uso e contratti applicativi
-  RistoManager.Infrastructure/   Persistenza e servizi tecnici
+  RistoManager.Infrastructure/   SQLite, EF Core, migrations e backup
   RistoManager.UI/               WPF, MVVM e composition root
-  RistoManager.AI/               Integrazione AI locale opzionale
-  RistoManager.Documents/        Documenti, PDF, immagini e OCR locale
+  RistoManager.AI/               Integrazione locale opzionale (pianificata)
+  RistoManager.Documents/        Documenti e OCR locale (pianificati)
 tests/
   RistoManager.UnitTests/
   RistoManager.IntegrationTests/
-docs/
-  REQUIREMENTS.md
-  ARCHITECTURE.md
-  ROADMAP.md
-  PROJECT_STATUS.md
+docs/                             Requisiti, architettura, roadmap e stato
 ```
 
-## Configurazione, compilazione e avvio
+## Compilazione e test
 
-Per lavorare sul progetto serve Windows e il .NET 10 SDK con il targeting pack WPF. Da PowerShell, nella cartella del repository:
+Serve Windows con .NET 10 SDK e targeting pack WPF. Da PowerShell nella cartella del repository:
 
 ```powershell
 dotnet tool restore
 dotnet restore RistoManager.slnx --ignore-failed-sources --disable-parallel --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false
 dotnet build RistoManager.slnx --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
 dotnet test RistoManager.slnx --maxcpucount:1 -nodeReuse:false -p:MSBuildEnableWorkloadResolver=false -p:UseSharedCompilation=false
-dotnet tool run dotnet-ef migrations list --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
-dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
-dotnet run --project src/RistoManager.UI/RistoManager.UI.csproj --no-build
 ```
 
-Questi sono i comandi verificati in questa checkout. Le opzioni seriali hanno evitato il blocco di MSBuild sui build annidati in questo ambiente; il testhost richiede accesso alla comunicazione locale. `dotnet-ef` è fissato nel manifest locale alla versione 10.0.12. Per creare future migrations usa il progetto Infrastructure; la factory di design-time punta a una cartella temporanea e non al database del ristorante.
+Per avviare l'interfaccia:
 
-## Dati e log
+```powershell
+dotnet run --project src/RistoManager.UI/RistoManager.UI.csproj
+```
 
-Il database si trova in `C:\ProgramData\RistoManager\Data\ristomanager.db`; i log giornalieri sono in `C:\ProgramData\RistoManager\Logs`. All'avvio vengono applicate le migrations EF Core. Al momento la baseline crea solo i metadati di versionamento EF Core, senza entità o tabelle gestionali. L'inizializzazione usa WAL, foreign keys abilitate, busy timeout di 5 secondi e `synchronous=FULL`.
+I test d'integrazione creano store temporanei isolati e applicano le migrations reali; non puntano mai al database del ristorante. `dotnet-ef` è fissato nel manifest locale alla versione 10.0.12. I comandi migration usano `RistoManager.Infrastructure` e la design-time factory, che punta a una cartella temporanea:
 
-Il database si trova in `C:\ProgramData\RistoManager\Data\ristomanager.db`; le copie gestite sono conservate in `Data\Backups`. Per impostazione predefinita il backup automatico è previsto ogni 24 ore mentre l'applicazione è in esecuzione e vengono mantenute 30 copie. Dalla finestra principale si può creare una copia locale, scegliere una destinazione esterna o ripristinare una copia con conferma e conservazione dello stato precedente.
+```powershell
+dotnet tool run dotnet-ef migrations list --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
+dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj --startup-project src/RistoManager.Infrastructure/RistoManager.Infrastructure.csproj
+```
 
-Non usare il progetto con dati reali: mancano ancora il modello gestionale e le relative operazioni. La policy ACL approvata prevede il gruppo Windows locale `RistoManagerDataUsers`, con `Modify` solo su `Data` e `Logs`; l'esecuzione reale dall'installer e la verifica con un account non amministratore sono ancora aperte. Le verifiche di backup della Fase 3 usano soltanto database temporanei; il prodotto non è pronto per l'uso commerciale.
+## Dati e decisioni economiche
 
-## Documenti di progetto
+Il database predefinito è `C:\ProgramData\RistoManager\Data\ristomanager.db`; i log si trovano in `C:\ProgramData\RistoManager\Logs` e i backup gestiti in `Data\Backups`. All'avvio vengono applicate le migrations dopo il backup preventivo richiesto in presenza di migrazioni pendenti. SQLite usa foreign keys, WAL, busy timeout configurabile e `synchronous=FULL`.
+
+SQLite/EF Core conserva i `decimal` come `TEXT`, evitando conversioni persistenti a `double`. Il codice non ordina prezzi `decimal` in SQL. EF Core SQLite non supporta l'ordinamento SQL di `DateTimeOffset`: i filtri su ingrediente e data restano nel database, mentre l'ordinamento cronologico delle righe candidate avviene con `DateTimeOffset` in C#. Prezzi e costi sono calcolati in `decimal` senza arrotondamenti intermedi non dichiarati.
+
+Politica monetaria corrente: prezzo di confezione a 4 decimali; totale riga a centesimi; costi di ricetta e porzione a 4 decimali; percentuali a 2 decimali; arrotondamento dei punti medi `AwayFromZero`; prezzo suggerito arrotondato per eccesso al centesimo. `PurchaseItem` è la fonte primaria dello storico; non esiste una tabella prezzo duplicata. Versioni ricetta e snapshot consentono analisi coerenti con i dati noti al momento della versione.
+
+La policy approvata per l'accesso condiviso usa il gruppo Windows locale `RistoManagerDataUsers`; l'installer dovrà applicare `Modify` solo a `Data` e `Logs` tramite `scripts/Set-RistoManagerDataAccess.ps1`. Installer, aggiornamenti, ACL verificate con account standard e disinstallazione senza cancellazione dei dati restano da realizzare.
+
+## Documenti
 
 - [Requisiti](docs/REQUIREMENTS.md)
 - [Architettura e decisioni](docs/ARCHITECTURE.md)
-- [Roadmap e criteri di completamento](docs/ROADMAP.md)
+- [Roadmap](docs/ROADMAP.md)
 - [Stato verificato e prossimi passi](docs/PROJECT_STATUS.md)
-- [Istruzioni permanenti per lo sviluppo](AGENTS.md)
+- [Istruzioni permanenti di sviluppo](AGENTS.md)

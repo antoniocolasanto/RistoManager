@@ -121,7 +121,7 @@ public sealed class SqliteDatabaseBackupService(
 
         var temporaryPath = Path.Combine(
             destinationDirectory,
-            $".{Path.GetFileName(finalPath)}.partial-{Guid.NewGuid():N}.db");
+            $".partial-{Guid.NewGuid():N}.db");
         var finalFileWasCreated = false;
 
         try
@@ -447,8 +447,8 @@ public sealed class SqliteDatabaseBackupService(
     {
         using var source = CreateConnection(sourcePath, SqliteOpenMode.ReadOnly);
         using var destination = CreateConnection(destinationPath, destinationMode);
-        source.Open();
-        destination.Open();
+        OpenBackupConnection(source, sourcePath);
+        OpenBackupConnection(destination, destinationPath);
         ExecutePragma(destination, "PRAGMA synchronous = FULL;");
         ExecutePragma(destination, $"PRAGMA busy_timeout = {databaseOptions.BusyTimeoutSeconds * 1_000};");
         source.BackupDatabase(destination);
@@ -465,6 +465,18 @@ public sealed class SqliteDatabaseBackupService(
                     "Non è stato possibile consolidare la copia in un singolo file SQLite.",
                     destinationPath);
             }
+        }
+    }
+
+    private static void OpenBackupConnection(SqliteConnection connection, string path)
+    {
+        try
+        {
+            connection.Open();
+        }
+        catch (SqliteException error)
+        {
+            throw new DatabaseBackupException($"Impossibile aprire '{path}' per la copia SQLite.", path, error);
         }
     }
 

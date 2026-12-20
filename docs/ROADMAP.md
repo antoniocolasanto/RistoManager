@@ -1,106 +1,84 @@
 # Roadmap
 
-Stato riferito alle verifiche del 1 dicembre 2026. “Presente nel repository” indica solo codice o pacchetti trovati; una fase è completata solo con criteri d'uscita verificati. La Fase 2 è consolidata in `a9243a5`. La policy ACL approvata è documentata; il provisioning dall'installer e la prova con un account Windows standard restano aperti.
+Stato aggiornato al 20 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le Fasi 1–5 sono consolidate.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
-| 0 | Requisiti e architettura | Requisiti e documenti permanenti disponibili. Le decisioni sul modello gestionale, sulle scale monetarie e sulle query storiche restano assegnate alle fasi che introducono tali dati. |
-| 1 | Fondamenta WPF, MVVM, host/DI, log, errori e test | Completata e consolidata in `b8492ad`: build, 11 test e avvio WPF verificati. |
-| 2 | Fondazione locale EF Core, SQLite e migrations | Infrastruttura implementata e verificata: build senza avvisi, 19 test, migration di baseline e avvio WPF. Nessuna entità gestionale o tabella dimostrativa. Policy ACL approvata (`RistoManagerDataUsers`) e script di provisioning con anteprima verificata; esecuzione reale e verifica con account standard restano da fare con l'installer. Nessun dato reale va inserito. |
-| 3 | Backup e ripristino | Implementata; build senza avvisi/errori e 30 test superati. Il progetto WPF compila; l'avvio runtime non è stato ripetuto perché scrive su ProgramData. I dati reali restano vietati finché non saranno completate le funzioni gestionali e la verifica ACL. |
-| 4 | Ingredienti, fornitori, acquisti e storico prezzi | Non implementata. |
-| 5 | Ricette, unità e food cost | Non implementata. |
-| 6 | Menu, marginalità e simulazioni | Non implementata. |
-| 7 | Fatture, documenti e OCR locale | Non implementata. |
-| 8 | Spese, dashboard e report | Non implementata. |
-| 9 | Assistente AI locale opzionale | Non implementata. |
-| 10 | Consolidamento, sicurezza, prestazioni e test | Non implementata. |
-| 11 | Installer, aggiornamenti e distribuzione | Non implementata. |
+| 0 | Requisiti e architettura | Documentazione permanente presente e aggiornata. |
+| 1 | Fondamenta WPF, MVVM, host/DI, log, errori e test | Completata; commit `b8492ad`, build, 11 test e avvio WPF precedentemente verificati. |
+| 2 | EF Core, SQLite, migrations e inizializzazione | Completata; commit `a9243a5`, build e 19 test verificati; baseline tecnica senza tabelle demo. |
+| 3 | Backup e ripristino | Completata; commit `c1b8886`, build e 30 test verificati; runtime iniziale WPF verificato. |
+| 4 | Ingredienti, fornitori, acquisti e storico prezzi | Consolidata con la migration `20261207184110_Phase4Inventory`; build, test, salvataggi da WPF e riapertura verificati con SQLite temporaneo. |
+| 5 | Ricette, unità e food cost | Consolidata con la migration `20261207184959_Phase5RecipesFoodCost`; build, test, salvataggi da WPF e riapertura verificati con SQLite temporaneo. |
+| 6 | Menu, marginalità e simulazioni | Pianificata; non iniziata. |
+| 7 | Fatture, documenti e OCR locale | Pianificata; non iniziata. |
+| 8 | Spese, dashboard e report | Pianificata; non iniziata. |
+| 9 | Assistente Ollama locale opzionale | Pianificata; non iniziata. |
+| 10 | Consolidamento, sicurezza, prestazioni e test | Pianificata; prove di carico, recovery forzato e revisione finale ancora aperti. |
+| 11 | Installer, aggiornamenti e distribuzione | Pianificata; installer, pubblicazione self-contained, prova su macchina pulita e verifica ACL ancora aperti. |
 
-## Criteri di completamento
+## Fase 4 — criteri e risultato
 
-### Fase 0 — Requisiti e architettura
+- Anagrafiche ingredienti e fornitori modificabili e archiviabili senza cancellazioni fisiche.
+- Inserimento manuale di `Purchase` e `PurchaseItem`, con riferimento a fornitore e ingrediente e snapshot del nome acquistato.
+- Ogni acquisto e riga sono conservati anche con prezzi identici; nessuna tabella prezzo duplicata.
+- Ricerca, storico consultabile, confronto fornitori e variazione percentuale rispetto all'acquisto precedente.
+- Unità e quantità di confezione validate per famiglia; conversioni massa-volume rifiutate senza densità.
+- Migrations e vincoli relazionali verificati su SQLite temporaneo isolato.
+- Stato attuale: implementato e coperto dai test; le schede WPF sono state caricate con database temporaneo. Il percorso ProgramData non è stato usato nel test runtime.
 
-- Requisiti funzionali e non funzionali conservati in `docs/REQUIREMENTS.md`.
-- Confini, dipendenze e scelte aperte descritti in `docs/ARCHITECTURE.md`.
-- Nessuna tecnologia principale sostituita senza approvazione.
+## Fase 5 — criteri e risultato
 
-### Fase 1 — Fondamenta applicative
+- Ricette con porzioni, righe e versioni datate, senza sovrascrivere le versioni storiche.
+- Snapshot di nome e nutrienti dell'ingrediente per riprodurre le versioni passate.
+- Costo deterministico in `decimal`, costo totale/per porzione, food cost, margine ingredienti e prezzo suggerito.
+- Prezzo storico più recente alla data richiesta; nessun prezzo futuro; prezzo mancante esplicitamente non determinabile.
+- Nutrienti calcolati quando i valori necessari sono presenti; costi passati calcolati con la versione efficace in quella data.
+- Il motore riceve i prezzi risolti separatamente: in futuro sarà possibile aggiungere un criterio di costing senza riscrivere i calcoli. Per ora è implementato solo l'ultimo acquisto disponibile.
+- Stato attuale: implementato e coperto dai test; le schede WPF sono state caricate con database temporaneo. Il percorso ProgramData non è stato usato nel test runtime.
 
-- Tutti i progetti della solution compilano e la shell WPF si avvia su Windows con una configurazione riproducibile.
-- DI registra tutti e soli i moduli effettivamente usati; avvio e chiusura ordinati.
-- Log e directory gestiscono permessi e guasti senza impedire un errore comprensibile all'utente.
-- Eccezioni UI, host e task hanno comportamento documentato; niente errori silenziati in condizioni non sicure.
-- Test di base non vuoti e flusso restore/build/test riproducibile da PowerShell.
+## Verifiche e limiti attuali
 
-### Fase 2 — Database e migrations
+- Riprodotto e gestito il codice 14 su percorsi temporanei, con recupero automatico in caso di impedimento transitorio. Causa dell'episodio originale ancora da verificare.
+- Script ACL aggiornato e analizzato sintatticamente senza eseguirlo. Prova con account standard prevista in macchina virtuale in Fase 11.
 
-- `DbContext`, factory singleton di contesti brevi e migration EF Core di baseline versionata; nessun `EnsureCreated`.
-- Il database viene inizializzato nel percorso previsto e riaperto; la baseline non crea tabelle applicative. Il modello Ingredienti/Fornitori/Acquisti resta alle fasi in cui i relativi requisiti vengono implementati, evitando entità fittizie o un modello anticipato.
-- Foreign keys, WAL, busy timeout, `synchronous=FULL`, gestione errori e idempotenza sono verificati con SQLite.
-- Ogni test di persistenza usa un file temporaneo isolato; la migration viene applicata e riapplicata.
-- La memorizzazione `decimal` conserva precisione in `TEXT`; confronto e ordinamento usano funzioni invariant-culture verificate. Le scale e gli arrotondamenti dei singoli campi economici saranno definiti quando si introdurranno quei campi.
-- Policy approvata: `RistoManagerDataUsers` riceve `Modify` solo su `Data` e `Logs`; il gruppo integrato `Users` non riceve scrittura. `scripts/Set-RistoManagerDataAccess.ps1` è disponibile e ha superato parser e anteprima `-WhatIf`; l'installer della Fase 11 dovrà invocarlo e verificare un account non amministratore.
+- Build completa: 8 progetti, 0 avvisi e 0 errori.
+- Suite: 33 test d'integrazione e 14 test unitari superati.
+- WPF: avvio visibile riuscito con `RistoManager__Database__RootDirectory` diretto a uno store SQLite temporaneo; inserimento di dati di prova e controlli dei risultati descritti in PROJECT_STATUS.md.
+- La verifica sul percorso predefinito aveva mostrato SQLite Error 14 e non è stata ripetuta sul database ProgramData durante questa sessione.
+- L'ACL osservata su ProgramData concede `Write` a `BUILTIN\Users`, difformemente dalla policy approvata. Correggere tramite provisioning installer, non all'avvio dell'app.
 
-### Fase 3 — Backup e ripristino
-
-- Backup manuali locali e su destinazione selezionata; copie gestite in `Data\Backups`, con policy configurabile (predefinito: automatico ogni 24 ore, 30 copie conservate).
-- Backup automatico controllato all'apertura della finestra e poi periodicamente, senza impedire l'apertura del gestionale se il backup programmato fallisce; errore mostrato nella UI e registrato.
-- Copia consistente da SQLite Online Backup API compatibile con WAL, verifica `integrity_check`, `foreign_key_check` e compatibilità della cronologia migrations; il file pubblicato è completato in un file temporaneo e spostato solo dopo la verifica.
-- Ripristino selezionato e confermato dall'utente, validato prima di toccare il database attivo; creazione di una copia di sicurezza, migrazioni necessarie, verifica finale e recupero automatico in caso di errore.
-- Backup obbligatorio prima di applicare migrations a un database già esistente; se fallisce, l'inizializzazione si interrompe senza applicare la migration.
-- Test d'integrazione con database temporanei isolati; non testare mai il ripristino sul database ProgramData.
-- La fase tecnica di backup è verificata con test SQLite. Non inserire dati reali: schema gestionale, installer e verifica ACL con account standard sono ancora mancanti.
-
-### Fase 4 — Anagrafiche e acquisti
-
-- Definire e versionare il primo schema applicativo dopo l'analisi puntuale dei requisiti degli ingredienti, fornitori, acquisti e righe.
-- Ingredienti archiviabili senza perdita dei riferimenti, fornitori e recapiti, inserimento/modifica/ricerca.
-- Purchase e PurchaseItem registrano ogni evento e mantengono le righe anche a prezzo invariato.
-- Query per data/fornitore, confronto e rincari verificati con test SQLite.
-- Inserimento manuale completo e validazione degli input.
-
-### Fase 5 — Ricette e food cost
-
-- Conversioni delle unità per famiglia e densità esplicita per massa/volume.
-- Ricette/porzioni/nutrizione e costi calcolati con `decimal` e arrotondamenti documentati.
-- Prezzi storici “as of” senza leakage futuro e stato indeterminabile senza acquisti validi.
-- Versioni ricetta e metodo di costing sufficienti per riprodurre analisi passate.
+## Fasi successive e relativi criteri
 
 ### Fase 6 — Menu e simulazioni
 
-- Prezzi dei piatti, costo, food cost e margine sugli ingredienti distinti dall'utile.
-- Modifiche simulate senza alterare dati definitivi; scenari testati.
+- Prezzi dei piatti, costo, food cost e margine sugli ingredienti distinti dall'utile effettivo.
+- Simulazioni di sostituzione ingredienti e prezzi senza alterare ricette o versioni definitive.
 
 ### Fase 7 — Fatture e OCR
 
-- Fattura distinta da acquisto, documento conservato e associazioni senza doppi conteggi.
-- Import PDF/immagini, estrazione testo quando disponibile, OCR locale e parsing strutturato.
-- Tutti i campi estratti sono correggibili; salvataggio soltanto dopo conferma; inserimento manuale funzionante.
+- `Invoice` distinta da `Purchase`, documento conservato e associazioni che evitano doppi conteggi.
+- Importazione PDF/immagini, estrazione diretta del testo quando possibile, OCR locale e parsing deterministico.
+- Dati estratti modificabili e confermati prima del salvataggio; inserimento manuale sempre disponibile.
 
 ### Fase 8 — Spese, dashboard e report
 
-- Spese per categoria/periodo con regole di riconciliazione anti-duplicato.
-- Dashboard con indicatori derivati solo da dati disponibili, filtri temporali ed esportazione verificata.
+- Spese per categoria e periodo con regole anti-duplicato rispetto agli acquisti.
+- Indicatori derivati solo da dati presenti, filtri temporali ed esportazione verificata.
 
 ### Fase 9 — Assistente AI
 
-- Ollama è opzionale; contesto ristretto generato da Application e calcoli C#.
-- Timeout, cancellazione, errori, limiti di risorse e UI non bloccante verificati; nessuna scrittura AI.
+- Ollama facoltativo e isolato; contesto preparato dall'Application usando dati controllati e calcoli C#.
+- Timeout, cancellazione, errori, limiti di risorse e UI non bloccante; nessuna scrittura AI.
 
 ### Fase 10 — Consolidamento
 
-- Test unitari/integrativi sui flussi critici, inclusi migrazioni, backup, dati storici e concorrenza.
-- Revisione sicurezza, privacy locale, logging, prestazioni, accessibilità e recupero guasti.
-- Documentazione e comportamento coerenti; nessun indicatore inventato.
+- Test su migrazioni, backup/ripristino, dati storici, concorrenza e input limite.
+- Revisione di sicurezza, privacy locale, logging, prestazioni, accessibilità e recupero guasti.
+- Documentazione coerente con verifiche reali e nessun indicatore inventato.
 
 ### Fase 11 — Distribuzione
 
-- Pubblicazione self-contained e installer su macchina Windows pulita senza SDK/IDE.
-- Invocazione elevata di `scripts/Set-RistoManagerDataAccess.ps1` per creare/verificare `RistoManagerDataUsers`, aggiungere gli account autorizzati e limitare `Modify` a `Data` e `Logs`; prova con account membro non amministratore.
-- Aggiornamento con preservazione dati e disinstallazione senza cancellazione automatica del database provati.
-- Strategia di versionamento e migrazione dati integrata con backup.
-
-## Prossimo passo
-
-La Fase 3 è implementata; build e test sono verificati. L'avvio WPF runtime non è stato ripetuto in questa sessione per non scrivere nel database e nei log ProgramData. Il passo successivo proposto è analizzare il modello per la Fase 4 (ingredienti, fornitori, acquisti e storico prezzi), previa conferma dell'utente. La verifica ACL con un account standard resta aperta; non inserire dati reali.
+- Pubblicazione .NET self-contained e installer su macchina Windows pulita senza SDK/IDE.
+- Invocazione elevata di `scripts/Set-RistoManagerDataAccess.ps1`: `RistoManagerDataUsers` riceve `Modify` solo su `Data` e `Logs`, senza scrittura al gruppo integrato `Users`; prova con account autorizzato non amministratore.
+- Aggiornamento che preserva database, disinstallazione che non cancella i dati, migrazioni con backup e strategia di recovery verificate.

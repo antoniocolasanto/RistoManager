@@ -15,10 +15,10 @@
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$ApplicationDirectory = (Join-Path $env:ProgramData 'RistoManager'),
+    [string]$ApplicationDirectory = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'RistoManager'),
 
     [Parameter()]
-    [ValidateNotNullOrEmpty()]
+    [ValidateSet('RistoManagerDataUsers')]
     [string]$GroupName = 'RistoManagerDataUsers',
 
     [Parameter(Mandatory = $true)]
@@ -28,6 +28,19 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+function Assert-RistoManagerPath {
+    param([string]$Path)
+    if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Percorso collegato non ammesso: $Path"
+    }
+}
+
+$expected = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'RistoManager'
+if ($ApplicationDirectory -ne $expected) {
+    throw "La configurazione dei permessi e' limitata a $expected."
+}
+if (Test-Path -LiteralPath $expected) { Assert-RistoManagerPath $expected }
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -75,19 +88,40 @@ $dataAndLogDirectories = @(
     (Join-Path $ApplicationDirectory 'Logs')
 )
 
-foreach ($directory in $dataAndLogDirectories) {
-    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
-        if ($PSCmdlet.ShouldProcess($directory, 'Creare la directory applicativa')) {
-            $null = New-Item -ItemType Directory -Path $directory -Force
-        }
-    }
+if (-not $groupWillExist) { return }
 
-    $qualifiedGroupName = "$env:COMPUTERNAME\$GroupName"
-    $grant = "${qualifiedGroupName}:(OI)(CI)M"
-    if ($PSCmdlet.ShouldProcess($directory, "Assegnare Modify a $qualifiedGroupName")) {
-        & "$env:SystemRoot\System32\icacls.exe" $directory '/grant' $grant '/T' '/C' '/Q'
-        if ($LASTEXITCODE -ne 0) {
-            throw "icacls non è riuscito ad assegnare i permessi a '$directory' (codice $LASTEXITCODE)."
+# Replace the DACL only in the two installer-managed trees. A deny for Users
+# would also block authorized users who belong to both groups.
+foreach ($directory in $dataAndLogDirectories) {
+    if (-not $PSCmdlet.ShouldProcess($directory, "Configurare ACL dedicate per $GroupName e ripristinare l'ereditarieta' dei discendenti")) {
+        continue
+    }
+    $null = [IO.Directory]::CreateDirectory($directory)
+    Assert-RistoManagerPath $directory
+    $pending = [Collections.Generic.Queue[string]]::new()
+    $pending.Enqueue($directory)
+    while ($pending.Count -gt 0) {
+        $path = $pending.Dequeue()
+        Assert-RistoManagerPath $path
+        $acl = Get-Acl -LiteralPath $path
+        $isRoot = $path -eq $directory
+        $acl.SetAccessRuleProtection($isRoot, $false)
+        foreach ($rule in $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])) {
+            $acl.RemoveAccessRuleSpecific($rule)
+        }
+        if ($isRoot) {
+            foreach ($sid in @('S-1-5-18', 'S-1-5-32-544', $localGroup.SID.Value)) {
+                $rights = if ($sid -eq $localGroup.SID.Value) { 'Modify' } else { 'FullControl' }
+                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+                    [Security.Principal.SecurityIdentifier]::new($sid), $rights,
+                    'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+            }
+        }
+        Set-Acl -LiteralPath $path -AclObject $acl
+        if (Test-Path -LiteralPath $path -PathType Container) {
+            foreach ($child in Get-ChildItem -LiteralPath $path -Force) {
+                $pending.Enqueue($child.FullName)
+            }
         }
     }
 }

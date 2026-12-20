@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using RistoManager.Application.Persistence;
+using RistoManager.Application.Management;
 using RistoManager.Infrastructure.Storage;
 
 namespace RistoManager.Infrastructure;
@@ -24,6 +25,8 @@ public static class DependencyInjection
                 options,
                 serviceProvider.GetRequiredService<SqliteConnectionInterceptor>()));
         services.AddSingleton<IDatabaseBackupService, SqliteDatabaseBackupService>();
+        services.AddSingleton<IInventoryDataStore, SqliteInventoryDataStore>();
+        services.AddSingleton<IRecipeDataStore, SqliteRecipeDataStore>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
 
         return services;

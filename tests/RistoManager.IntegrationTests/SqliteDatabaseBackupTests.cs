@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,6 +13,81 @@ namespace RistoManager.IntegrationTests;
 
 public sealed class SqliteDatabaseBackupTests
 {
+    [Fact]
+    public async Task InitializeAsync_ReportsInaccessibleDatabaseAndRecoversAtSamePath()
+    {
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options);
+        var path = store.Options.DatabasePath;
+        Directory.CreateDirectory(path);
+        var failure = await Assert.ThrowsAsync<DatabaseInitializationException>(() => InitializeAsync(services));
+        Assert.Equal(14, Assert.IsType<SqliteException>(failure.InnerException).SqliteErrorCode);
+        Assert.Equal(path, failure.AffectedPath);
+        Assert.Contains("cartella", failure.Guidance);
+        Assert.Contains("apertura", failure.Stage);
+        Assert.True(Directory.Exists(path));
+        Directory.Delete(path);
+        await InitializeAsync(services);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task InitializeAsync_RetriesTemporaryCantOpenWithoutSwitchingDatabase()
+    {
+        using var store = new TemporaryStore();
+        var path = store.Options.DatabasePath;
+        Directory.CreateDirectory(path);
+        var retry = new RetryObserver(() => Directory.Delete(path));
+        using var services = CreateServices(store.Options, observer: retry);
+        await InitializeAsync(services);
+        Assert.Equal(14, Assert.IsType<SqliteException>(retry.FirstFailure).SqliteErrorCode);
+        Assert.True(File.Exists(path));
+        Assert.Empty(GetManagedBackups(store.Options));
+    }
+
+    [Fact]
+    public async Task InitializeAsync_MissingBackupDestinationStopsUpgradeUntilRecovered()
+    {
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options);
+        store.Options.Paths.EnsureDataDirectory();
+        await DowngradeToPersistenceFoundationAsync(services);
+        var blocked = Path.Combine(store.Options.Paths.DataDirectory, "Backups");
+        File.WriteAllText(blocked, "probe");
+        var failure = await Assert.ThrowsAsync<DatabaseInitializationException>(() => InitializeAsync(services));
+        Assert.Equal("backup preventivo", failure.Stage);
+        Assert.Equal(blocked, Path.GetDirectoryName(failure.AffectedPath));
+        using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
+        Assert.Single(context.Database.GetAppliedMigrations());
+        Assert.Equal("probe", File.ReadAllText(blocked));
+        File.Delete(blocked);
+        await InitializeAsync(services);
+        Assert.Single(GetManagedBackups(store.Options));
+        Assert.Empty(context.Database.GetPendingMigrations());
+    }
+
+    [Fact]
+    public async Task InitializeAsync_ReopensAfterTemporaryExclusiveAccessAndProtectsBaseline()
+    {
+        if (!OperatingSystem.IsWindows()) return; // Windows file sharing semantics
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options);
+        store.Options.Paths.EnsureDataDirectory();
+        await DowngradeToPersistenceFoundationAsync(services);
+        CreateProbeRow(services, "baseline");
+        SqliteConnection.ClearAllPools();
+        using var held = File.Open(store.Options.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var retry = new RetryObserver(held.Dispose);
+        using var reopened = CreateServices(store.Options, observer: retry);
+        await InitializeAsync(reopened);
+        Assert.IsType<IOException>(retry.FirstFailure);
+        await InitializeAsync(services);
+        Assert.Equal("baseline", ReadProbeRow(Assert.Single(GetManagedBackups(store.Options))));
+        Assert.Equal("baseline", ReadProbeRow(store.Options.DatabasePath));
+        using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
+        Assert.Empty(context.Database.GetPendingMigrations());
+    }
+
     [Fact]
     public async Task CreateManualBackupAsync_CreatesVerifiedSnapshotIncludingUncheckpointedWalData()
     {
@@ -133,11 +210,7 @@ public sealed class SqliteDatabaseBackupTests
         await InitializeAsync(services);
         CreateProbeRow(services, "restored-before-migration");
 
-        using (var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>()
-                   .CreateDbContext())
-        {
-            context.Database.ExecuteSqlRaw("DELETE FROM __EFMigrationsHistory;");
-        }
+        await DowngradeToPersistenceFoundationAsync(services);
 
         var backup = await services.GetRequiredService<IDatabaseBackupService>().CreateManualBackupAsync();
         var restore = await services.GetRequiredService<IDatabaseBackupService>()
@@ -174,11 +247,7 @@ public sealed class SqliteDatabaseBackupTests
         using var services = CreateServices(temporaryStore.Options);
         await InitializeAsync(services);
 
-        using (var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>()
-                   .CreateDbContext())
-        {
-            context.Database.ExecuteSqlRaw("DELETE FROM __EFMigrationsHistory;");
-        }
+        await DowngradeToPersistenceFoundationAsync(services);
 
         await InitializeAsync(services);
 
@@ -215,13 +284,29 @@ public sealed class SqliteDatabaseBackupTests
             () => new DatabaseBackupSettings(true, 24, 1).Validate());
     }
 
+    // Release the obstacle only after the actual failure, independent of scheduler speed.
+    private sealed class RetryObserver(Action release) : ILogger<DatabaseInitializer>
+    {
+        public Exception? FirstFailure { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Warning || FirstFailure != null || exception == null) return;
+            FirstFailure = exception;
+            release();
+        }
+    }
+
     private static ServiceProvider CreateServices(
         SqliteDatabaseOptions options,
-        DatabaseBackupSettings? backupSettings = null)
+        DatabaseBackupSettings? backupSettings = null,
+        ILogger<DatabaseInitializer>? observer = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
-        services.AddSingleton<ILogger<DatabaseInitializer>>(NullLogger<DatabaseInitializer>.Instance);
+        services.AddSingleton(observer ?? NullLogger<DatabaseInitializer>.Instance);
         services.AddSingleton<ILogger<SqliteDatabaseBackupService>>(
             NullLogger<SqliteDatabaseBackupService>.Instance);
         services.AddInfrastructure(options, backupSettings);
@@ -230,6 +315,13 @@ public sealed class SqliteDatabaseBackupTests
 
     private static Task InitializeAsync(IServiceProvider services) =>
         services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
+
+    private static async Task DowngradeToPersistenceFoundationAsync(IServiceProvider services)
+    {
+        using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>()
+            .CreateDbContext();
+        await context.GetService<IMigrator>().MigrateAsync("20261127201210_PersistenceFoundation");
+    }
 
     private static string[] GetManagedBackups(SqliteDatabaseOptions options)
     {

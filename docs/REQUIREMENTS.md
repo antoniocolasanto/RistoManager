@@ -2,7 +2,7 @@
 
 ## Obiettivo e utenti
 
-RistoManager è un'applicazione desktop Windows professionale per ristoratori. Deve aiutare a capire il costo di produzione dei piatti, le variazioni dei prezzi degli ingredienti e le leve economiche che incidono sulla redditività. Il prodotto attuale è una base tecnica: nessuno dei requisiti gestionali seguenti è considerato implementato finché non esiste codice funzionante e una verifica documentata.
+RistoManager è un'applicazione desktop Windows professionale per ristoratori. Deve aiutare a capire il costo di produzione dei piatti, le variazioni dei prezzi degli ingredienti e le leve economiche che incidono sulla redditività. Le sezioni seguenti definiscono i requisiti permanenti; lo stato effettivo di implementazione e verifica è riportato in `docs/PROJECT_STATUS.md` e nella roadmap. La presenza di codice da sola non equivale a verifica.
 
 ## Vincoli di prodotto
 
@@ -11,6 +11,10 @@ RistoManager è un'applicazione desktop Windows professionale per ristoratori. D
 - **Calcoli affidabili:** i calcoli economici e le conversioni sono deterministici e realizzati in C# con `decimal`; precisione e arrotondamenti sono espliciti. L'AI non calcola food cost, conversioni, margini o prezzi e non aggiorna autonomamente il database.
 - **Uso quotidiano:** protezione da perdita e corruzione dei dati, gestione dei guasti, prestazioni adeguate, backup, aggiornamenti che preservano i dati e interfaccia accessibile a persone non tecniche.
 - **Tecnologie da preservare:** C#, .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting e DI, EF Core, SQLite, Serilog, xUnit, Git/GitHub; Ollama solo per l'AI locale opzionale. Ogni sostituzione richiede una motivazione tecnica documentata e approvazione.
+
+## Stato al 20 dicembre 2026
+
+Le Fasi 1–3 sono consolidate; le Fasi 4 e 5 sono implementate e hanno superato la build senza avvisi e 47 test automatici (14 unitari e 33 d'integrazione con SQLite temporaneo isolato). La verifica runtime WPF aggiornata è riportata in `docs/PROJECT_STATUS.md`. Sono implementati i requisiti gestionali di ingredienti, fornitori, acquisti/storico prezzi, unità, versioni ricetta e food cost; menu, fatture/OCR, spese, dashboard/report, assistente AI e distribuzione sono ancora pianificati.
 
 ## Funzioni richieste
 

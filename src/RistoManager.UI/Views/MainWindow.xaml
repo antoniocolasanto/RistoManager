@@ -1,64 +1,327 @@
-﻿<Window x:Class="RistoManager.UI.Views.MainWindow"
+<Window x:Class="RistoManager.UI.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:local="clr-namespace:RistoManager.UI.Views" xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="RistoManager"
-        Height="520"
-        Width="900"
+        Title="RistoManager" Language="it-IT"
+        Height="820"
+        Width="1280"
+        MinHeight="700"
+        MinWidth="1050"
         WindowStartupLocation="CenterScreen"
+        Background="#F3F5F8"
         Loaded="MainWindow_Loaded">
+    <Window.Resources>
+        <local:NumericInputConverter x:Key="NumericInput"/>
+        <local:UnitConverter x:Key="UnitLabel"/>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Margin" Value="0,3,0,9"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Margin" Value="0,3,0,9"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="13,7"/>
+            <Setter Property="Margin" Value="0,4,8,4"/>
+            <Setter Property="MinHeight" Value="34"/>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="RowHeight" Value="34"/>
+            <Setter Property="Margin" Value="0,8,0,8"/>
+        </Style>
+    </Window.Resources>
 
-    <Grid Background="#F5F5F5">
-        <StackPanel HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Width="720">
+    <DockPanel Margin="20">
+        <Border DockPanel.Dock="Top" Background="White" CornerRadius="8" Padding="18" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding WelcomeMessage}" FontSize="22" FontWeight="Bold" Foreground="#202B3C"/>
+                    <TextBlock Text="{Binding StatusMessage}" Margin="0,5,0,0" Foreground="#657184" TextWrapping="Wrap"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="Gestione locale" VerticalAlignment="Center" Foreground="#4361A0" FontWeight="SemiBold"/>
+            </Grid>
+        </Border>
 
-            <TextBlock Text="{Binding WelcomeMessage}"
-                       FontSize="24"
-                       FontWeight="Bold"
-                       Margin="0,0,0,10"
-                       Foreground="#333333"/>
+        <TabControl Background="Transparent" BorderThickness="0">
+            <TabItem Header="Ingredienti" DataContext="{Binding Ingredients}">
+                <Grid Margin="8,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" MinWidth="470"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="380"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Grid.Column="0">
+                        <CheckBox Content="Includi archiviati" IsChecked="{Binding IncludeArchived}" VerticalAlignment="Center" Margin="12,0"/>
+                        <Button Content="Aggiorna" Command="{Binding LoadCommand}" DockPanel.Dock="Right"/>
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cerca per nome o categoria"/>
+                    </DockPanel>
+                    <DataGrid Grid.Row="1" Grid.Column="0" ItemsSource="{Binding Ingredients}" SelectedItem="{Binding SelectedIngredient}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Ingrediente" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="Categoria" Binding="{Binding Category}" Width="140"/>
+                            <DataGridTextColumn Header="Unità" Binding="{Binding BaseUnit, Converter={StaticResource UnitLabel}}" Width="110"/>
+                            <DataGridCheckBoxColumn Header="Archiviato" Binding="{Binding IsArchived, Mode=OneWay}" Width="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding StatusMessage}" Foreground="#657184" TextWrapping="Wrap"/>
+                    <ScrollViewer Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Background="White" Margin="0,0,0,8">
+                            <TextBlock Text="Scheda ingrediente" FontSize="18" FontWeight="SemiBold" Margin="14,12"/>
+                            <TextBlock Text="Nome" Margin="14,0,14,0"/><TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Categoria" Margin="14,0,14,0"/><TextBox Text="{Binding Category, UpdateSourceTrigger=LostFocus}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Unità di misura principale" Margin="14,0,14,0"/>
+                            <ComboBox ItemsSource="{Binding UnitOptions}" DisplayMemberPath="Label" SelectedValuePath="Unit" SelectedValue="{Binding BaseUnit}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Descrizione" Margin="14,0,14,0"/><TextBox Text="{Binding Description, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" Height="60" TextWrapping="Wrap" Margin="14,2,14,8"/>
+                            <TextBlock Text="Valori nutrizionali opzionali" FontWeight="SemiBold" Margin="14,5,14,0"/>
+                            <TextBlock Text="Quantità di riferimento" Margin="14,4,14,0"/><TextBox Text="{Binding NutritionBasisQuantity, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,6"/>
+                            <ComboBox ItemsSource="{Binding UnitOptions}" DisplayMemberPath="Label" SelectedValuePath="Unit" SelectedValue="{Binding NutritionBasisUnit}" Margin="14,2,14,6"/>
+                            <TextBlock Text="Calorie (kcal)" Margin="14,0,14,0"/><TextBox Text="{Binding CaloriesPerBasis, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,6"/>
+                            <TextBlock Text="Proteine (g)" Margin="14,0,14,0"/><TextBox Text="{Binding ProteinGramsPerBasis, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,6"/>
+                            <TextBlock Text="Carboidrati (g)" Margin="14,0,14,0"/><TextBox Text="{Binding CarbohydrateGramsPerBasis, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,6"/>
+                            <TextBlock Text="Grassi (g)" Margin="14,0,14,0"/><TextBox Text="{Binding FatGramsPerBasis, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,6"/>
+                            <WrapPanel Margin="14,4,0,12">
+                                <Button Content="Nuovo" Command="{Binding NewIngredientCommand}"/>
+                                <Button Content="Salva" Command="{Binding SaveCommand}" Background="#315DA8" Foreground="White"/>
+                                <Button Content="Archivia / ripristina" Command="{Binding ToggleArchiveCommand}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
 
-            <TextBlock Text="{Binding StatusMessage}"
-                       FontSize="16"
-                       Foreground="#666666"
-                       HorizontalAlignment="Center"
-                       TextWrapping="Wrap"
-                       TextAlignment="Center"
-                       Margin="0,0,0,20"/>
+            <TabItem Header="Fornitori" DataContext="{Binding Suppliers}">
+                <Grid Margin="8,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="470"/><ColumnDefinition Width="18"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DockPanel Grid.Column="0">
+                        <CheckBox Content="Includi archiviati" IsChecked="{Binding IncludeArchived}" VerticalAlignment="Center" Margin="12,0"/>
+                        <Button Content="Aggiorna" Command="{Binding LoadCommand}" DockPanel.Dock="Right"/>
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cerca per nome o recapito"/>
+                    </DockPanel>
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Fornitore" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="Contatto" Binding="{Binding ContactName}" Width="160"/>
+                            <DataGridTextColumn Header="Telefono" Binding="{Binding Phone}" Width="140"/>
+                            <DataGridCheckBoxColumn Header="Archiviato" Binding="{Binding IsArchived, Mode=OneWay}" Width="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Foreground="#657184" TextWrapping="Wrap"/>
+                    <ScrollViewer Grid.RowSpan="3" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Background="White">
+                            <TextBlock Text="Scheda fornitore" FontSize="18" FontWeight="SemiBold" Margin="14,12"/>
+                            <TextBlock Text="Ragione sociale / nome" Margin="14,0,14,0"/><TextBox Text="{Binding Name}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Referente" Margin="14,0,14,0"/><TextBox Text="{Binding ContactName}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Email" Margin="14,0,14,0"/><TextBox Text="{Binding Email}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Telefono" Margin="14,0,14,0"/><TextBox Text="{Binding Phone}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Indirizzo" Margin="14,0,14,0"/><TextBox Text="{Binding Address}" Margin="14,2,14,8"/>
+                            <TextBlock Text="Note" Margin="14,0,14,0"/><TextBox Text="{Binding Notes}" AcceptsReturn="True" Height="70" TextWrapping="Wrap" Margin="14,2,14,8"/>
+                            <WrapPanel Margin="14,4,0,12">
+                                <Button Content="Nuovo" Command="{Binding NewSupplierCommand}"/>
+                                <Button Content="Salva" Command="{Binding SaveCommand}" Background="#315DA8" Foreground="White"/>
+                                <Button Content="Archivia / ripristina" Command="{Binding ToggleArchiveCommand}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
 
-            <TextBlock Text="Backup e ripristino"
-                       FontSize="18"
-                       FontWeight="SemiBold"
-                       Foreground="#333333"
-                       Margin="0,0,0,8"/>
+            <TabItem Header="Acquisti" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Purchases}">
+                <Grid Margin="8,14">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <WrapPanel Background="White" Margin="0,0,0,8" VerticalAlignment="Top">
+                        <StackPanel Width="210" Margin="12,10"><TextBlock Text="Fornitore"/><ComboBox ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedSupplier}"/></StackPanel>
+                        <StackPanel Width="150" Margin="12,10"><TextBlock Text="Data acquisto"/><DatePicker SelectedDate="{Binding PurchaseDate}" Margin="0,3,0,9"/></StackPanel>
+                        <StackPanel Width="190" Margin="12,10"><TextBlock Text="Riferimento documento"/><TextBox Text="{Binding DocumentReference}"/></StackPanel>
+                        <StackPanel Width="200" Margin="12,10"><TextBlock Text="Note"/><TextBox Text="{Binding Notes}"/></StackPanel>
+                    </WrapPanel>
+                    <Border Grid.Row="1" Background="White" Padding="12" Margin="0,0,0,8">
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel Width="210" Margin="0,0,12,0"><TextBlock Text="Ingrediente"/><ComboBox ItemsSource="{Binding Ingredients}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedIngredient}"/></StackPanel>
+                            <StackPanel Width="100" Margin="0,0,12,0"><TextBlock Text="Confezioni"/><TextBox Text="{Binding PackageCount, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                            <StackPanel Width="155" Margin="0,0,12,0"><TextBlock Text="Contenuto per confezione"/><TextBox Text="{Binding PackageContentQuantity, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                            <StackPanel Width="150" Margin="0,0,12,0"><TextBlock Text="Unità contenuto"/><ComboBox ItemsSource="{Binding AvailablePackageUnits}" DisplayMemberPath="Label" SelectedValuePath="Unit" SelectedValue="{Binding PackageContentUnit}"/></StackPanel>
+                            <StackPanel Width="130" Margin="0,0,12,0"><TextBlock Text="Prezzo confezione (€)"/><TextBox Text="{Binding PricePerPackage, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                            <Button Content="Aggiungi riga" Command="{Binding AddLineCommand}" VerticalAlignment="Bottom"/>
+                            <Button Content="Rimuovi riga" Command="{Binding RemoveLineCommand}" VerticalAlignment="Bottom"/>
+                        </WrapPanel>
+                    </Border>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Righe del nuovo acquisto" FontWeight="SemiBold"/>
+                            <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Ingrediente" Binding="{Binding IngredientName}" Width="*"/>
+                                    <DataGridTextColumn Header="Conf." Binding="{Binding PackageCount}" Width="60"/>
+                                    <DataGridTextColumn Header="Contenuto" Binding="{Binding PackageContentQuantity}" Width="90"/>
+                                    <DataGridTextColumn Header="Unità" Binding="{Binding PackageContentUnit, Converter={StaticResource UnitLabel}}" Width="85"/>
+                                    <DataGridTextColumn Header="Prezzo" Binding="{Binding PricePerPackage, StringFormat={}{0:C4}}" Width="100"/>
+                                    <DataGridTextColumn Header="Totale" Binding="{Binding LineTotal, StringFormat={}{0:C2}}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                        <TabControl Grid.Column="2">
+                            <TabItem Header="Storico acquisti">
+                                <DockPanel>
+                                    <WrapPanel DockPanel.Dock="Top" Margin="0,2">
+                                        <TextBox Width="150" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cerca ingrediente, fornitore o documento"/>
+                                        <DatePicker Width="120" SelectedDate="{Binding FromDate}" ToolTip="Dal"/>
+                                        <DatePicker Width="120" SelectedDate="{Binding ToDate}" ToolTip="Al"/>
+                                        <Button Content="Aggiorna" Command="{Binding RefreshHistoryCommand}"/>
+                                    </WrapPanel>
+                                    <DataGrid ItemsSource="{Binding History}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Data" Binding="{Binding PurchaseDate}" Width="90"/>
+                                            <DataGridTextColumn Header="Ingrediente" Binding="{Binding IngredientNameAtPurchase}" Width="*"/>
+                                            <DataGridTextColumn Header="Fornitore" Binding="{Binding SupplierName}" Width="125"/>
+                                            <DataGridTextColumn Header="Prezzo/unità" Binding="{Binding PricePerFamilyBaseUnit, StringFormat={}{0:C4}}" Width="120"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem Header="Prezzi ingrediente">
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Ingredients}" DisplayMemberPath="Name" SelectedItem="{Binding PriceHistoryIngredient}" ToolTip="Seleziona un ingrediente per confrontarne i prezzi"/>
+                                    <DataGrid ItemsSource="{Binding SelectedPriceHistory}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Data" Binding="{Binding PurchaseDate}" Width="90"/>
+                                            <DataGridTextColumn Header="Fornitore" Binding="{Binding SupplierName}" Width="*"/>
+                                            <DataGridTextColumn Header="Prezzo unità" Binding="{Binding PricePerFamilyBaseUnit, StringFormat={}{0:C4}}" Width="120"/>
+                                            <DataGridTextColumn Header="Variazione" Binding="{Binding PercentageChangeFromPrevious, TargetNullValue=—, StringFormat={}{0:F2}%}" Width="100"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                    <DockPanel Grid.Row="3" Margin="0,4,0,0" LastChildFill="False">
+                        <TextBlock Text="{Binding StatusMessage}" Foreground="#657184" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <Button Content="Registra acquisto" Command="{Binding SavePurchaseCommand}" Background="#315DA8" Foreground="White" DockPanel.Dock="Right"/>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
 
-            <TextBlock Text="{Binding BackupStatusMessage}"
-                       FontSize="14"
-                       Foreground="#666666"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,16"/>
+            <TabItem Header="Ricette e food cost" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Recipes}">
+                <Grid Margin="8,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="245"/><ColumnDefinition Width="18"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="330"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Grid.Column="0" Background="White" Margin="0,0,0,8">
+                        <TextBlock Text="Ricette" FontSize="18" FontWeight="SemiBold" Margin="12"/>
+                        <Button Content="Nuova ricetta" Command="{Binding NewRecipeCommand}" HorizontalAlignment="Left" Margin="12,0"/>
+                        <ListBox ItemsSource="{Binding Recipes}" SelectedItem="{Binding SelectedRecipe}" MaxHeight="270" Margin="10">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsArchived}" Value="True">
+                                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Content="Archivia / ripristina" Command="{Binding ToggleArchiveCommand}" HorizontalAlignment="Left" Margin="12,0,12,12"/>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="0" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Background="White" Margin="0,0,0,8">
+                            <TextBlock Text="Versione ricetta" FontSize="18" FontWeight="SemiBold" Margin="14,12"/>
+                            <TextBlock Text="Nome" Margin="14,0,14,0"/><TextBox Text="{Binding Name}" Margin="14,2,14,7"/>
+                            <TextBlock Text="Descrizione" Margin="14,0,14,0"/><TextBox Text="{Binding Description}" Margin="14,2,14,7"/>
+                            <WrapPanel Margin="14,0">
+                                <StackPanel Width="150" Margin="0,0,12,0"><TextBlock Text="Efficace dal"/><DatePicker SelectedDate="{Binding EffectiveFrom}" Margin="0,3,0,8"/></StackPanel>
+                                <StackPanel Width="100"><TextBlock Text="Porzioni"/><TextBox Text="{Binding Servings, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                                <StackPanel Width="145" Margin="12,0,0,0"><TextBlock Text="Prezzo vendita/porzione (€)"/><TextBox Text="{Binding SellingPricePerServing, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                            </WrapPanel>
+                            <Separator Margin="14,8"/>
+                            <TextBlock Text="Aggiungi ingrediente" FontWeight="SemiBold" Margin="14,0,14,5"/>
+                            <WrapPanel Margin="14,0">
+                                <StackPanel Width="190" Margin="0,0,12,0"><TextBlock Text="Ingrediente"/><ComboBox ItemsSource="{Binding Ingredients}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedIngredient}"/></StackPanel>
+                                <StackPanel Width="100" Margin="0,0,12,0"><TextBlock Text="Quantità"/><TextBox Text="{Binding LineQuantity, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}"/></StackPanel>
+                                <StackPanel Width="145"><TextBlock Text="Unità"/><ComboBox ItemsSource="{Binding AvailableLineUnits}" DisplayMemberPath="Label" SelectedValuePath="Unit" SelectedValue="{Binding LineUnit}"/></StackPanel>
+                                <Button Content="Aggiungi" Command="{Binding AddLineCommand}" VerticalAlignment="Bottom"/>
+                            </WrapPanel>
+                            <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" Height="155" Margin="14,4">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Ingrediente" Binding="{Binding IngredientName}" Width="*"/>
+                                    <DataGridTextColumn Header="Quantità" Binding="{Binding Quantity}" Width="100"/>
+                                    <DataGridTextColumn Header="Unità" Binding="{Binding Unit, Converter={StaticResource UnitLabel}}" Width="120"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <WrapPanel Margin="14,0,0,12">
+                                <Button Content="Rimuovi riga" Command="{Binding RemoveLineCommand}"/>
+                                <Button Content="Salva nuova versione" Command="{Binding SaveVersionCommand}" Background="#315DA8" Foreground="White"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer Grid.Row="0" Grid.Column="4" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Background="White" Margin="0,0,0,8">
+                            <TextBlock Text="Costi e redditività ingredienti" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="14,12"/>
+                            <TextBlock Text="Data di valutazione" Margin="14,0,14,0"/><DatePicker SelectedDate="{Binding CostDate}" Margin="14,2,14,10"/>
+                            <TextBlock Text="Food cost obiettivo (%)" Margin="14,0,14,0"/><TextBox Text="{Binding TargetFoodCostPercent, NotifyOnValidationError=True, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource NumericInput}}" Margin="14,2,14,8"/>
+                            <Button Content="Calcola costo storico" Command="{Binding CalculateCommand}" HorizontalAlignment="Left" Margin="14,0,14,10"/>
+                            <TextBlock Text="Versioni conservate" FontWeight="SemiBold" Margin="14,4,14,0"/>
+                            <ListBox ItemsSource="{Binding Versions}" DisplayMemberPath="DisplayName" Margin="14,4,14,8" MaxHeight="110"/>
+                            <Separator Margin="14,4"/>
+                            <TextBlock Text="Totale ricetta" FontWeight="SemiBold" Margin="14,4,14,0"/>
+                            <TextBlock Text="{Binding CostResult.TotalRecipeCost, StringFormat={}{0:C2}}" Margin="14,0,14,5" FontSize="15"/>
+                            <TextBlock Text="Costo per porzione" FontWeight="SemiBold" Margin="14,4,14,0"/>
+                            <TextBlock Text="{Binding CostResult.CostPerServing, StringFormat={}{0:C2}}" Margin="14,0,14,5" FontSize="15"/>
+                            <TextBlock Text="Food cost" FontWeight="SemiBold" Margin="14,4,14,0"/>
+                            <TextBlock Text="{Binding CostResult.FoodCostPercent, TargetNullValue=—, StringFormat={}{0:F2}%}" Margin="14,0,14,5" FontSize="15"/>
+                            <TextBlock Text="Margine lordo sugli ingredienti per porzione" FontWeight="SemiBold" Margin="14,4,14,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding CostResult.IngredientGrossMarginPerServing, StringFormat={}{0:C2}}" Margin="14,0,14,5" FontSize="15"/>
+                            <TextBlock Text="Prezzo suggerito per porzione" FontWeight="SemiBold" Margin="14,4,14,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding CostResult.SuggestedSellingPricePerServing, StringFormat={}{0:C2}}" Margin="14,0,14,5" FontSize="15"/>
+                            <TextBlock Text="Valori nutrizionali per porzione" FontWeight="SemiBold" Margin="14,4,14,0"/>
+                            <TextBlock Text="{Binding CostResult.NutritionPerServing.Calories, TargetNullValue=—, StringFormat={}{0:F2} kcal}" Margin="14,0,14,2"/>
+                            <DockPanel Margin="14,0,14,2"><TextBlock Text="Proteine  "/><TextBlock Text="{Binding CostResult.NutritionPerServing.ProteinGrams, TargetNullValue=—, StringFormat={}{0:F2} g}" DockPanel.Dock="Right"/></DockPanel>
+                            <DockPanel Margin="14,0,14,2"><TextBlock Text="Carboidrati  "/><TextBlock Text="{Binding CostResult.NutritionPerServing.CarbohydrateGrams, TargetNullValue=—, StringFormat={}{0:F2} g}" DockPanel.Dock="Right"/></DockPanel>
+                            <DockPanel Margin="14,0,14,5"><TextBlock Text="Grassi  "/><TextBlock Text="{Binding CostResult.NutritionPerServing.FatGrams, TargetNullValue=—, StringFormat={}{0:F2} g}" DockPanel.Dock="Right"/></DockPanel>
+                            <TextBlock Text="Ingredienti senza prezzo storico alla data scelta" FontWeight="SemiBold" Foreground="#9B4A35" Margin="14,4,14,0" TextWrapping="Wrap"/>
+                            <ItemsControl ItemsSource="{Binding CostResult.MissingPriceIngredients}" Margin="14,2,14,12" Foreground="#9B4A35"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Text="{Binding StatusMessage}" Foreground="#657184" TextWrapping="Wrap" Margin="0,3"/>
+                </Grid>
+            </TabItem>
 
-            <WrapPanel HorizontalAlignment="Center">
-                <Button Content="Crea backup locale"
-                        Command="{Binding CreateLocalBackupCommand}"
-                        Padding="16,9"
-                        Margin="0,0,10,10"/>
-                <Button Content="Salva copia su altro supporto…"
-                        Click="ExternalBackup_Click"
-                        IsEnabled="{Binding CanInteract}"
-                        Padding="16,9"
-                        Margin="0,0,10,10"/>
-                <Button Content="Ripristina da backup…"
-                        Click="RestoreBackup_Click"
-                        IsEnabled="{Binding CanInteract}"
-                        Padding="16,9"
-                        Margin="0,0,0,10"/>
-            </WrapPanel>
-
-        </StackPanel>
-    </Grid>
-
+            <TabItem Header="Backup e ripristino">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="680" Background="White" Margin="20" >
+                    <TextBlock Text="Protezione dei dati" FontSize="20" FontWeight="SemiBold" Margin="18,18,18,8"/>
+                    <TextBlock Text="{Binding BackupStatusMessage}" Foreground="#657184" TextWrapping="Wrap" Margin="18,0,18,16"/>
+                    <WrapPanel Margin="18,0,0,18">
+                        <Button Content="Crea backup locale" Command="{Binding CreateLocalBackupCommand}"/>
+                        <Button Content="Salva copia su altro supporto…" Click="ExternalBackup_Click" IsEnabled="{Binding CanInteract}"/>
+                        <Button Content="Ripristina da backup…" Click="RestoreBackup_Click" IsEnabled="{Binding CanInteract}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
 </Window>

@@ -2,6 +2,8 @@ using Microsoft.Win32;
 using RistoManager.UI.ViewModels;
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace RistoManager.UI.Views;
 
@@ -10,12 +12,30 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Validation.AddErrorHandler(this, OnInputError);
+    }
+
+    private static void OnInputError(object? sender, ValidationErrorEventArgs e)
+    {
+        if (e.OriginalSource is TextBox { DataContext: ViewModelBase model } &&
+            e.Error.BindingInError is BindingExpression binding)
+        {
+            model.SetInputError(binding.ParentBinding.Path.Path, e.Action == ValidationErrorEventAction.Added);
+        }
+    }
+
+    private async void ManagementTab_Selected(object sender, RoutedEventArgs e)
+    {
+        if (sender != e.OriginalSource || sender is not TabItem tab) return;
+        if (tab.DataContext is PurchasesViewModel purchases) await purchases.LoadAsync();
+        if (tab.DataContext is RecipesViewModel recipes) await recipes.RefreshIngredientsAsync();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel viewModel)
         {
+            await viewModel.InitializeManagementAsync();
             await viewModel.CheckScheduledBackupAsync();
         }
     }

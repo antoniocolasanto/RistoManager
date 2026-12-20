@@ -28,22 +28,43 @@ public partial class MainViewModel : ViewModelBase
     private readonly DatabaseBackupSettings _backupSettings;
     private readonly ILogger<MainViewModel> _logger;
 
+    public IngredientsViewModel Ingredients { get; }
+    public SuppliersViewModel Suppliers { get; }
+    public PurchasesViewModel Purchases { get; }
+    public RecipesViewModel Recipes { get; }
+
     public bool CanInteract => !IsBusy;
 
     public MainViewModel(
         IDatabaseBackupService backupService,
         DatabaseBackupSettings backupSettings,
         AutomaticDatabaseBackupStatus backupStatus,
-        ILogger<MainViewModel> logger)
+        ILogger<MainViewModel> logger,
+        IngredientsViewModel ingredients,
+        SuppliersViewModel suppliers,
+        PurchasesViewModel purchases,
+        RecipesViewModel recipes)
     {
         _backupService = backupService;
         _backupSettings = backupSettings;
         _logger = logger;
+        Ingredients = ingredients;
+        Suppliers = suppliers;
+        Purchases = purchases;
+        Recipes = recipes;
         backupStatus.StatusChanged += OnAutomaticBackupStatusChanged;
         BackupStatusMessage = backupSettings.AutomaticEnabled
             ? $"Backup automatico ogni {backupSettings.AutomaticIntervalHours} ore; conservazione di {backupSettings.RetentionCount} copie."
             : "Backup automatici disattivati; è possibile creare copie manuali.";
         _logger.LogInformation("MainViewModel inizializzato.");
+    }
+
+    public async Task InitializeManagementAsync()
+    {
+        await Task.WhenAll(
+            Ingredients.LoadAsync(),
+            Suppliers.LoadAsync(),
+            Recipes.LoadAsync());
     }
 
     private void OnAutomaticBackupStatusChanged(string message)

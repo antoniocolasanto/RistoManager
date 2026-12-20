@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RistoManager.Application.Persistence;
@@ -14,45 +15,85 @@ public sealed class DatabaseInitializer(
     ILogger<DatabaseInitializer> logger) : IDatabaseInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(Initialize, cancellationToken);
+        Task.Run(() => InitializeAsyncCore(cancellationToken), cancellationToken);
 
-    private void Initialize()
+    private async Task InitializeAsyncCore(CancellationToken cancellationToken)
     {
+        var stage = "preparazione della cartella dati";
         try
         {
-            var databaseAlreadyExisted = File.Exists(options.DatabasePath);
             options.Paths.EnsureDataDirectory();
-
+            stage = "apertura del database e attivazione WAL";
+            var databaseAlreadyExisted = await OpenStoreAsync(cancellationToken);
+            stage = "lettura delle migrazioni";
             using var context = contextFactory.CreateDbContext();
-            ConfigureWal(context);
-
             var pendingMigrations = context.Database.GetPendingMigrations().ToArray();
             if (databaseAlreadyExisted && pendingMigrations.Length > 0)
             {
-                var backup = backupService
-                    .CreateBeforeMigrationBackupAsync()
-                    .GetAwaiter()
-                    .GetResult();
+                stage = "backup preventivo";
+                var backup = await backupService.CreateBeforeMigrationBackupAsync(cancellationToken);
 
                 logger.LogInformation(
                     "Backup preventivo {BackupPath} creato prima di applicare migrations pendenti.",
                     backup.FilePath);
             }
 
+            stage = "applicazione delle migrazioni";
             context.Database.Migrate();
 
             logger.LogInformation(
                 "Database locale inizializzato. Percorso: {DatabasePath}",
                 options.DatabasePath);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception exception)
         {
+            var failure = new DatabaseInitializationException(options.DatabasePath, exception, stage);
             logger.LogError(
-                exception,
-                "Inizializzazione del database locale non riuscita. Percorso: {DatabasePath}",
-                options.DatabasePath);
+                failure,
+                "Errore durante {Stage}. Percorso: {Path}. Codice SQLite esteso: {Code}",
+                stage, failure.AffectedPath, failure.ExtendedCode);
 
-            throw new DatabaseInitializationException(options.DatabasePath, exception);
+            throw failure;
+        }
+    }
+
+    private async Task<bool> OpenStoreAsync(CancellationToken token)
+    {
+        var existing = File.Exists(options.DatabasePath);
+        // Only retry opening. A backup or migration must never be replayed here.
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (!existing && attempt > 0)
+                {
+                    options.Paths.EnsureDataDirectory();
+                    existing = File.Exists(options.DatabasePath);
+                }
+                if (existing && OperatingSystem.IsWindows())
+                {
+                    // SQLite may otherwise fall back to a read-only pooled connection.
+                    using var handle = File.OpenHandle(options.DatabasePath, FileMode.Open,
+                        FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+                }
+
+                using var context = contextFactory.CreateDbContext();
+                ConfigureWal(context);
+                return existing;
+            }
+            catch (Exception error) when (attempt < 3 && error is
+                SqliteException { SqliteErrorCode: 14 } or
+                IOException { HResult: unchecked((int)0x80070020) }) // ERROR_SHARING_VIOLATION
+            {
+                logger.LogWarning(error, "Apertura temporaneamente impedita per {Path}. Nuovo tentativo {Attempt}.",
+                    options.DatabasePath, attempt + 1);
+                await Task.Delay(150 << attempt, token);
+            }
         }
     }
 

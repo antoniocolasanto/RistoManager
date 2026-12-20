@@ -66,12 +66,16 @@ public partial class App : System.Windows.Application
                 ? "La registrazione su file non è disponibile."
                 : $"Log: {_logDirectory}";
 
-            var startupMessage = ex is DatabaseInitializationException
-                ? "Impossibile inizializzare l'archivio locale. Verificare lo spazio disponibile e i permessi della cartella dati."
+            var startupMessage = ex is DatabaseInitializationException failure
+                ? $"Errore durante {failure.Stage}. {failure.Guidance}"
                 : "Impossibile avviare RistoManager.";
+            var technicalDetail = ex is DatabaseInitializationException databaseError
+                ? $"\nPercorso: {databaseError.AffectedPath}" +
+                    (databaseError.ExtendedCode is int code ? $"\nCodice SQLite esteso: {code}" : "")
+                : string.Empty;
 
             MessageBox.Show(
-                $"{startupMessage} {logLocation}",
+                $"{startupMessage}{technicalDetail}\n{logLocation}",
                 "Errore di avvio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -122,6 +126,7 @@ public partial class App : System.Windows.Application
                 "appsettings.json",
                 optional: false,
                 reloadOnChange: false);
+            configuration.AddEnvironmentVariables(prefix: "RistoManager__");
         })
         .UseSerilog()
         .ConfigureServices((context, services) =>
@@ -138,6 +143,10 @@ public partial class App : System.Windows.Application
 
             services.AddSingleton<MainWindow>();
             services.AddTransient<MainViewModel>();
+            services.AddTransient<IngredientsViewModel>();
+            services.AddTransient<SuppliersViewModel>();
+            services.AddTransient<PurchasesViewModel>();
+            services.AddTransient<RecipesViewModel>();
             services.AddSingleton<AutomaticDatabaseBackupStatus>();
             services.AddHostedService<AutomaticDatabaseBackupHostedService>();
         })
@@ -191,12 +200,13 @@ public partial class App : System.Windows.Application
             Environment.SpecialFolder.LocalApplicationData);
         var temporaryDirectory = Path.GetTempPath();
 
-        var candidates = new[]
+        var isolatedRoot = Environment.GetEnvironmentVariable("RistoManager__Database__RootDirectory");
+        var candidates = (!string.IsNullOrWhiteSpace(isolatedRoot) ? new[] { isolatedRoot } : new[]
             {
                 commonApplicationData,
                 localApplicationData,
                 temporaryDirectory
-            }
+            })
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
@@ -217,7 +227,7 @@ public partial class App : System.Windows.Application
                         rollingInterval: RollingInterval.Day)
                     .CreateLogger();
 
-                if (!string.Equals(
+                if (string.IsNullOrWhiteSpace(isolatedRoot) && !string.Equals(
                         paths.RootDirectory,
                         commonApplicationData,
                         StringComparison.OrdinalIgnoreCase))
@@ -287,8 +297,13 @@ public partial class App : System.Windows.Application
                 "Database:BusyTimeoutSeconds deve essere un numero intero.");
         }
 
+        var configuredRootDirectory = configuration["Database:RootDirectory"];
+        var paths = string.IsNullOrWhiteSpace(configuredRootDirectory)
+            ? AppDataPaths.FromCommonApplicationData()
+            : new AppDataPaths(configuredRootDirectory);
+
         return new SqliteDatabaseOptions(
-            AppDataPaths.FromCommonApplicationData(),
+            paths,
             busyTimeoutSeconds).Validate();
     }
 

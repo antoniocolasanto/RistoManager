@@ -1,10 +1,10 @@
 # Architettura e decisioni tecniche
 
-## Stato del documento
+## Stato
 
-Questo documento descrive l'architettura richiesta e le decisioni tecniche verificate. La Fase 2 è consolidata nel commit `a9243a5`; la Fase 3 ha aggiunto il backup/ripristino SQLite, verificato con build e test automatici. In questa sessione l'avvio WPF runtime non è stato ripetuto per non scrivere nel database/log ProgramData. Il modello non contiene entità o tabelle gestionali; OCR e AI non sono implementati. La verifica ACL con un account Windows standard è ancora aperta. Le decisioni marcate **da validare** non sono implementazioni esistenti.
+Le Fasi 1–5 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 47 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
-## Strati e dipendenze
+## Confini e dipendenze
 
 ```text
 WPF/UI (composition root)
@@ -17,96 +17,81 @@ UnitTests ──> Application + Core
 IntegrationTests ──> Infrastructure + Application + Core
 ```
 
-- **Core:** entità, value object, regole, validazioni, conversioni e calcoli economici puri. Nessuna dipendenza da WPF, EF Core, SQLite, Serilog, Ollama o filesystem concreto.
-- **Application:** casi d'uso, orchestrazione, DTO e contratti per persistenza/documenti/AI. Coordina le operazioni e applica i confini transazionali necessari.
-- **Infrastructure:** EF Core, provider SQLite, implementazioni dei contratti e gestione tecnica del filesystem/backup.
-- **UI:** finestre e ViewModel WPF/MVVM, navigazione, validazione e composition root. I ViewModel non interrogano il `DbContext`.
-- **AI:** adapter opzionale verso Ollama; riceve solo contesto selezionato e calcolato da Application.
-- **Documents:** importazione e conservazione dei documenti, estrazione diretta del testo, OCR locale e parsing.
+- **Core:** entità, value object, regole, conversioni unità, precisione e calcoli puri. Nessun riferimento a WPF, EF Core, SQLite, Serilog, Ollama o filesystem concreto.
+- **Application:** casi d'uso, DTO e contratti. `InventoryManagementService` orchestra ingredienti, fornitori, acquisti e storico; `RecipeManagementService` crea versioni e coordina il calcolo as-of con il recupero dei prezzi.
+- **Infrastructure:** `RistoManagerDbContext`, configurazioni EF, migrations, servizi SQLite e backup.
+- **UI:** host WPF, DI, ViewModel e viste. I ViewModel usano servizi Application; nessuna vista accede al `DbContext`.
+- **AI** e **Documents:** moduli isolati, ancora senza le funzioni gestionali delle fasi 7 e 9.
 
-La solution contiene i sei progetti applicativi e i due progetti di test previsti. Il verso attuale dei `ProjectReference` corrisponde ai confini indicati. `Core` non ha riferimenti a DI o a implementazioni esterne. La UI registra i moduli applicativi e tecnici; `AI` e `Documents` espongono ancora punti di estensione vuoti e non attivano funzioni.
+Non sono stati introdotti repository generici, mediator o ORM alternativi. `IDbContextFactory<RistoManagerDbContext>` crea un contesto breve per ogni operazione; ogni datastore smaltisce il proprio contesto. Un contesto EF non è mantenuto per la vita della finestra.
 
-## Modello dei dati previsto
+## Persistenza e schema
 
-Il modello va introdotto gradualmente. Il nucleo iniziale deve comprendere almeno ingredienti e categorie/unità, fornitori, acquisti e righe acquisto. Gli acquisti sono registrazioni immutabili di eventi economici; ogni `PurchaseItem` conserva quanto serve per ricostruire articolo, quantità, unità, confezione, prezzo e totali come erano al momento dell'acquisto. Gli stessi prezzi ripetuti rimangono righe distinte.
+`AppDataPaths` centralizza il database predefinito in `C:\ProgramData\RistoManager\Data\ristomanager.db`, i log in `C:\ProgramData\RistoManager\Logs` e i backup in `Data\Backups`. Il parametro opzionale `Database:RootDirectory` permette di impostare una radice diversa per ambienti isolati; se assente, resta in uso ProgramData. `DatabaseInitializer` applica le migrations idempotenti con `Migrate` (mai `EnsureCreated`), abilita WAL e usa foreign keys, busy timeout e `synchronous=FULL`. Una migration pendente su un database esistente richiede prima il backup della Fase 3. Gli inserimenti di acquisto e di nuova versione ricetta sono salvati atomicamente con una singola chiamata `SaveChanges`/transazione.
 
-Non duplicare lo storico in una tabella prezzo separata. Le query storiche selezionano da `PurchaseItem` l'ultimo prezzo valido alla data di riferimento; la mancanza di un record precedente produce un costo non determinabile. Valuta snapshot/identificativi storici per preservare descrizione, unità e aliquote anche se l'anagrafica cambia.
+Le migrations sono progressive:
 
-Ricette e versioni devono poter ricostruire il costo passato quando le ricette cambiano. Fatture sono documenti distinti dagli acquisti ma possono collegarsi a fornitore e acquisto. Spese e riconciliazione devono evitare di sommare due volte lo stesso costo.
+1. `20261127201210_PersistenceFoundation`: baseline tecnica, senza tabelle gestionali.
+2. `20261207184110_Phase4Inventory`: ingredienti, fornitori, acquisti e righe acquisto.
+3. `20261207184959_Phase5RecipesFoodCost`: ricette, versioni e righe ricetta.
 
-## Costi e unità di misura
+Le chiavi esterne verso anagrafiche e versioni storiche usano `Restrict`: l'archiviazione è reversibile e i record referenziati non si possono cancellare fisicamente. Gli indici supportano ricerca per nome, filtro archiviati, date di acquisto, fornitore e consultazione degli ingredienti nelle righe.
 
-I calcoli vivono in `Core` e accettano valori espliciti; non leggono la UI, il database o Ollama. Usare `decimal` e centralizzare precisione/arrotondamento documentando i confini (prezzo unitario, importo riga, imponibile/imposta/totale, costo ricetta, percentuali). Non arrotondare prematuramente i prezzi intermedi.
+I datastore restituiscono entità detached e usano `AsNoTracking` nelle letture. Ogni scrittura apre il proprio contesto; non vengono condivise istanze di `DbContext` tra chiamate o thread.
 
-Le famiglie di conversione sono massa, volume e conteggio. Conversioni si eseguono solo all'interno della stessa famiglia; massa↔volume necessita densità dell'ingrediente con fonte/valore esplicito. Modello e calcoli devono distinguere quantità acquistata, unità di confezione e quantità normalizzata usata in ricetta.
+## Acquisti e prezzi storici
 
-SQLite non ha un tipo decimale nativo. EF Core SQLite memorizza `decimal` come testo per conservare la rappresentazione esatta e traduce confronti e ordinamenti tramite `ef_compare` e la collation `EF_DECIMAL`; non configurare `HasConversion<double>()`. Le verifiche con EF Core 10.0.12 hanno riprodotto un ordinamento errato con cultura `it-IT`, perché la collation predefinita dipendeva dalla cultura corrente. `SqliteConnectionInterceptor` registra quindi confronti invariant-culture basati su `decimal.TryParse` e una collation totale che non lascia propagare errori managed dalla callback nativa. I test verificano round-trip, uguaglianza, confronto, ordinamento ad alta precisione e dati non numerici sotto cultura italiana.
+`Purchase` contiene data, fornitore e metadati inseriti manualmente. `PurchaseItem` conserva ogni riga con snapshot del nome, quantità e unità della confezione, prezzo unitario della confezione, totale riga e timestamp. Righe identiche non sono accorpate. Il nome storico non cambia quando l'anagrafica viene aggiornata.
 
-Questa strategia evita conversioni approssimative e mantiene la precisione del tipo `decimal`. Non esistono ancora campi monetari applicativi: la scala/precisione ammessa e gli arrotondamenti di valuta, quantità, imponibile, imposta e riga dovranno essere definiti con i requisiti delle rispettive entità, prima di introdurle. I calcoli economici rimangono in C#; non affidare al database aggregazioni o calcoli di denaro. Il provider SQLite non applica le faccette di scala/precisione come un database con tipo `DECIMAL(p,s)`.
+Il prezzo per unità base è derivato da `PurchaseItem.LineTotal` e dalla quantità acquistata convertita nella famiglia base (grammi, millilitri o pezzi). Non esiste una tabella `IngredientPriceHistory`. Le variazioni percentuali sono derivate dal prezzo dell'acquisto precedente e non vengono persistite.
 
-Il food cost storico usa ultimo prezzo a data. Il margine riportato è prezzo di vendita meno costo ingredienti, con denominazione esplicita “margine sugli ingredienti”; non è utile netto né tiene conto di personale, affitto, imposte o altre spese se non modellate.
+Le query filtrano nel database per ingrediente e data, quindi materializzano le sole righe candidate. La selezione dell'acquisto più recente e i tie-break cronologici sono ordinati in C#. Questa scelta evita le traduzioni non supportate dal provider SQLite di `ORDER BY DateTimeOffset`; la query economica non ordina `decimal` in SQLite. L'uso di tutta la cronologia candidata per gli ingredienti di una ricetta è corretto ma va profilato su dataset grandi nella Fase 10.
 
-## EF Core e ciclo di vita WPF
+## Ricette e calcolo
 
-Infrastructure è l'unico progetto che configura EF Core e conosce il provider. `AddDbContextFactory<RistoManagerDbContext>` è registrato nel container singleton, ma ogni `CreateDbContext()` restituisce un contesto distinto da disporre al termine dell'operazione; non registrare né condividere un singleton `DbContext`. I ViewModel non conoscono né factory né context.
+Una `Recipe` contiene versioni numerate e immutabili ai fini storici. Ogni `RecipeVersion` registra data di efficacia, numero di porzioni, prezzo di vendita opzionale e `RecipeLine`. La riga conserva ID e nome ingrediente alla versione, quantità, unità e snapshot nutrizionale opzionale; i riferimenti FK restano per impedire cancellazioni distruttive.
 
-Usare migrations versionate; `EnsureCreated` non è compatibile con il flusso migrations e non va usato. `PersistenceFoundation` è una migration iniziale vuota: registra soltanto la versione tramite i metadati EF, senza tabelle applicative. Il modello gestionale sarà aggiunto quando i requisiti di Ingredienti/Fornitori/Acquisti saranno analizzati nella fase dedicata; non usare tabelle fittizie in produzione. La factory di design-time usa una directory temporanea e non il database del ristorante. L'inizializzatore applica le migration in modo idempotente e converte i guasti in `DatabaseInitializationException` con percorso e causa, registrati da Serilog.
+Alla data richiesta, Application sceglie la versione efficace più recente e recupera per ogni ingrediente l'ultimo `PurchaseItem` con `PurchaseDate <= costDate`. Nessun acquisto futuro entra nei costi passati. Se manca un prezzo per almeno un ingrediente, totale e costo porzione restano non determinabili e la UI mostra gli ingredienti interessati.
 
-EF Core/Microsoft.Data.Sqlite non offre I/O asincrono reale: gli API ADO.NET `Async` eseguono in modo sincrono. L'inizializzazione è quindi delegata a un worker tramite `Task.Run` prima di mostrare la finestra. Anche i futuri casi d'uso devono impedire l'esecuzione SQLite sul thread UI; non usare `Task.WhenAll` sullo stesso `DbContext`.
+Il `RecipeCostCalculator` riceve una mappa di prezzi già risolti e non conosce SQLite o la UI. In futuro il recupero potrà implementare un criterio alternativo (per esempio costo medio ponderato) mantenendo invariato il motore matematico. Al momento è implementato solo il criterio ultimo acquisto disponibile.
 
-Percorsi previsti: DB `C:\ProgramData\RistoManager\Data\ristomanager.db`; log `C:\ProgramData\RistoManager\Logs`. **Decisione approvata:** l'installer userà il gruppo Windows locale `RistoManagerDataUsers`, vi aggiungerà gli account autorizzati e concederà `Modify` soltanto a `Data` e `Logs`; non concederà scrittura al gruppo integrato `Users`. Lo script `scripts/Set-RistoManagerDataAccess.ps1` prepara il provisioning e accetta `-WhatIf`; il parser e l'anteprima sono stati verificati, ma non è stata eseguita una modifica ACL reale né una prova con un account membro non amministratore. L'app crea le directory quando può scriverle e segnala gli errori, ma non eleva privilegi né modifica ACL a ogni avvio. La configurazione non dipende dalla cartella di installazione o del repository.
+Il margine mostrato è prezzo di vendita meno costo degli ingredienti per porzione; non rappresenta utile netto o margine dopo manodopera, affitto, imposte e altri costi del ristorante.
 
-## SQLite, WAL e durabilità
+## Unità e valori economici
 
-Configurazione implementata e verificata: foreign keys abilitate via connection string; WAL attivato in modo idempotente durante l'inizializzazione; busy timeout predefinito di 5 secondi impostato sia per i comandi sia con `PRAGMA busy_timeout`; `synchronous=FULL` impostato su ogni connessione EF aperta. `FULL` privilegia la durabilità a costo di throughput; le prestazioni non sono state misurate con carico realistico. WAL consente lettori e writer con maggiore concorrenza, ma introduce file `-wal` e `-shm`; un backup ottenuto copiando solo il file `.db` aperto può omettere transazioni confermate.
+Le conversioni automatiche operano solo dentro una famiglia: massa (mg/g/kg), volume (ml/l), conteggio (unità/pezzi). Massa e volume non si convertono senza densità specifica dell'ingrediente. Le conversioni sono calcolate in `decimal`.
 
-**Decisione Fase 2:** usare `synchronous=FULL` per privilegiare la durabilità. Il test verifica il valore effettivo su una connessione SQLite; prove di carico e arresto anomalo non sono state eseguite, quindi il throughput resta da misurare prima del rilascio. Il busy timeout è configurabile e il suo valore è verificato; la contesa tra più processi deve ancora essere provata.
+SQLite/EF Core memorizza `decimal` come `TEXT`, preservando la rappresentazione senza passare per `double`. Le query non fanno confronti o ordinamenti monetari SQL. Il provider non supporta l'ordinamento SQL di `DateTimeOffset`, perciò l'ordinamento cronologico avviene sul client dopo il filtro di data nel database. I prezzi unitari sono derivati con `decimal`; i costi intermedi non sono arrotondati prima dell'output.
 
-### Backup e ripristino (Fase 3)
+| Valore | Scala | Regola |
+|---|---:|---|
+| Prezzo di una confezione | 4 decimali | `AwayFromZero` all'inserimento |
+| Totale riga acquisto | 2 decimali | prezzo confezione × numero confezioni, `AwayFromZero` |
+| Totale e costo per porzione ricetta | 4 decimali | `AwayFromZero` |
+| Food cost percentuale | 2 decimali | `AwayFromZero` |
+| Prezzo suggerito | centesimi | arrotondamento per eccesso per non superare l'obiettivo |
+| Nutrienti calcolati | 2 decimali | `AwayFromZero` |
 
-`SqliteDatabaseBackupService` usa `Microsoft.Data.Sqlite.SqliteConnection.BackupDatabase`, che acquisisce lo snapshot SQLite includendo le scritture confermate ancora nel WAL; non copia il file attivo con API del filesystem. Le copie vengono prima create in un file temporaneo nella cartella di destinazione, sottoposte ai controlli e poi pubblicate con spostamento nello stesso volume. La copia di destinazione viene consolidata in un singolo file SQLite con journal `DELETE`; il database attivo resta in WAL.
+Importi fiscali, IVA, arrotondamenti fattura e riconciliazione acquisti/fatture sono rinviati alla Fase 7; i costi presenti ora sono valori d'acquisto manuali.
 
-La verifica esegue `PRAGMA integrity_check`, `PRAGMA foreign_key_check` e controlla la presenza della cronologia EF e la compatibilità degli identificativi delle migrations. Non richiede che ogni migration sia già applicata, così da poter ripristinare una copia legittima precedente; le migrations mancanti sono applicate solo dopo un backup preventivo. Il ripristino richiede conferma UI e crea sempre una copia di sicurezza dello stato attivo; se l'applicazione delle modifiche fallisce, prova a ripristinare la copia di sicurezza e comunica il percorso se anche il recupero fallisce.
+## UI e gestione errori
 
-Le copie gestite si trovano in `Data\Backups`. Impostazioni predefinite configurabili: backup automatico abilitato, intervallo 24 ore e conservazione delle 30 copie gestite più recenti. L'app controlla all'apertura della finestra e poi ogni ora se l'intervallo è trascorso. La rotazione non elimina le copie esterne e la destinazione esterna scelta dall'utente non viene sovrascritta.
+La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono OCR, dati demo o modifiche autonome dell'AI.
 
-Un errore del backup programmato viene mostrato/loggato ma non impedisce l'apertura della finestra. Un backup prima di una migration è invece un prerequisito: se non riesce, la migration non viene applicata. Non testare mai il ripristino sul database reale; la suite usa solo store temporanei. La verifica della Fase 3 non rende il prodotto pronto per dati reali: mancano lo schema gestionale e la verifica dell'installer/ACL.
+## Backup, permessi e distribuzione
 
-## Avvio, host e logging
+L'avvio riprova solo l'apertura e la configurazione WAL per SQLITE_CANTOPEN o una violazione di condivisione Windows. Le attese sono di 150, 300 e 600 ms. Il percorso resta fisso. Un errore persistente interrompe l'avvio con fase, percorso e codice SQLite esteso se disponibile. Backup e migrazioni sono esclusi dai tentativi automatici. Per le prove WPF la variabile di processo `RistoManager__Database__RootDirectory` isola anche i log di avvio.
 
-`RistoManager.UI` è il punto di composizione: crea host, registra i moduli, costruisce la finestra e chiude ordinatamente l'host. Le estensioni DI di Application, Infrastructure, AI e Documents sono richiamate dalla UI; AI e Documents non registrano ancora servizi. La UI prepara gli handler globali e un logger di bootstrap prima dell'avvio dell'host; costruzione e avvio dell'host sono protetti da gestione errori. Il logger prova ProgramData e ripiega su LocalApplicationData o sulla directory temporanea se non riesce a creare il sink condiviso.
+Lo script dell'installer sostituisce le regole di accesso delle sole cartelle Data e Logs e fa ereditare ai discendenti le nuove regole, rimuovendo anche le eccezioni locali. SYSTEM e Administrators ricevono controllo completo, RistoManagerDataUsers riceve Modify. I collegamenti di tipo reparse point interrompono l'operazione. Prima della distribuzione verificare in macchina virtuale le ACL risultanti, anche su file preesistenti e con un secondo avvio dello script.
 
-Serilog registra file locali con rotazione giornaliera. `appsettings.json` contiene il nome applicazione e il timeout di chiusura dell'host; il livello Serilog e il sink file sono configurati nella composition root. Le eccezioni non devono essere nascoste con una generica continuazione: mostrare messaggi adatti, registrare dettagli tecnici e terminare in modo sicuro quando lo stato UI non è più affidabile.
+Il servizio della Fase 3 usa l'Online Backup API compatibile con WAL, verifica integrità e chiavi esterne, mantiene più copie e crea una copia di sicurezza prima del ripristino o di migrations rischiose. I test usano directory temporanee.
 
-## AI e documenti
+La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataUsers` solo su `Data` e `Logs`; l'installer dovrà eseguire `scripts/Set-RistoManagerDataAccess.ps1` da processo elevato passando gli account autorizzati. L'app non deve modificare ACL né richiedere elevazione a ogni avvio. Installer, pubblicazione self-contained, aggiornamenti, verifica ACL con account non amministratore e prova di disinstallazione sono ancora da completare.
 
-Application prepara contesto ristretto usando casi d'uso e calcoli deterministici; il modulo AI invia il contesto a Ollama in locale con timeout, `CancellationToken`, limiti di input/risorse e fallback. L'app deve funzionare se il servizio è spento o assente.
+## Verifiche e limiti attuali
 
-Documents separa estrazione diretta del testo PDF, OCR locale e parsing deterministico. Le proposte estratte rimangono modificabili e non producono modifiche permanenti prima di revisione e conferma dell'utente. Documento sorgente e metadati devono poter essere consultati successivamente.
-
-## Test
-
-- **Unitari:** dominio e calcoli economici, conversioni, arrotondamenti, prezzi a data, casi senza prezzo, versioni ricetta e validazioni; nessun database reale.
-- **Integrazione:** SQLite temporaneo isolato, inizializzazione/ripertura e riapplicazione migrations, PRAGMA, transazioni e precisione `decimal`. Le tabelle probe per verificare transazioni/decimal esistono soltanto nel database temporaneo del test. Vincoli relazionali, acquisti, query temporali e backup restano da testare quando sarà definito il modello.
-- **UI/avvio:** risoluzione DI, gestione avvio/chiusura e percorsi con permessi realistici, quando l'infrastruttura di test lo consente.
-
-Il commit `d2c0b65` conteneva due test vuoti. La Fase 1 ha aggiunto 5 test unitari e 6 test di percorsi. La Fase 2 ha verificato la baseline SQLite; la suite della Fase 3 estende i test d'integrazione a snapshot WAL, rotazione, copia esterna, verifica file corrotti, ripristino, applicazione di migrations mancanti e backup prima delle migrations. La solution contiene 5 test unitari e 25 test d'integrazione, tutti superati nella verifica registrata in `PROJECT_STATUS.md`; i test usano database temporanei e non modellano ancora dati gestionali. Il rollback dopo un errore simulato durante il ripristino è implementato ma non è coperto da una prova di guasto dedicata.
-
-## Decisioni aperte prima dell'implementazione
-
-1. Scale, precisione e arrotondamenti dei futuri campi economici; la baseline non contiene importi.
-2. Snapshot economici/storici di `PurchaseItem`, aliquote e modifiche anagrafiche.
-3. Rappresentazione delle versioni ricetta e metodo predefinito dei prezzi (ultimo acquisto; costo medio ponderato futuro).
-4. Prove di carico per busy timeout 5s e `synchronous=FULL`; non eseguite in questa fase.
-5. Integrazione dello script di provisioning nell'installer e prova ACL con un account membro non amministratore; policy approvata, anteprima verificata, esecuzione reale ancora da fare.
-6. Prove di interruzione forzata e recovery su macchina di distribuzione; non sono comprese nella Fase 3 e servono prima del rilascio.
-7. OCR locale e licenze/dimensione dei componenti documentali; sono scelte non ancora fatte.
-8. Modello Ollama compatibile con hardware minimo; l'integrazione è opzionale e può arrivare dopo le funzioni gestionali.
-
-## Riferimenti provider
-
-- [Limitazioni SQLite EF Core](https://learn.microsoft.com/ef/core/providers/sqlite/limitations) e [mappature SQLite](https://learn.microsoft.com/ef/core/providers/sqlite/functions): mapping/testo e traduzioni `decimal` del provider.
-- [Limitazioni asincrone Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/async): gli API asincroni eseguono in modo sincrono.
-- [Backup SQLite di Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/backup) e [SQLite Online Backup API](https://sqlite.org/backup.html): snapshot coerenti del database aperto.
-- [Issue EF Core #37432](https://github.com/dotnet/efcore/issues/37432) e [#38870](https://github.com/dotnet/efcore/issues/38870): dipendenza della collation dalla cultura e rischio di eccezioni nella callback; coperti dal comparatore locale e dai test.
-- SQLite non supporta lo script di migration idempotente; prima di modifiche schema rischiose occorre uno script verificato e un backup della Fase 3.
+- I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
+- I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
+- La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
+- Non sono implementati menu, simulazioni, fatture/OCR, spese, dashboard/report, AI locale e installer.
+- Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.

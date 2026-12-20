@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using RistoManager.Application.Management;
 
 namespace RistoManager.Application;
 
@@ -6,7 +7,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        // Qui verranno registrati i servizi applicativi futuri
+        services.AddTransient<InventoryManagementService>();
+        services.AddTransient<RecipeManagementService>();
         return services;
     }
 }
