@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         if (sender != e.OriginalSource || sender is not TabItem tab) return;
         if (tab.DataContext is PurchasesViewModel purchases) await purchases.LoadAsync();
         if (tab.DataContext is RecipesViewModel recipes) await recipes.RefreshIngredientsAsync();
+        if (tab.DataContext is MenuViewModel menu) await menu.LoadAsync();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

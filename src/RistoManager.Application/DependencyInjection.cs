@@ -9,6 +9,7 @@ public static class DependencyInjection
     {
         services.AddTransient<InventoryManagementService>();
         services.AddTransient<RecipeManagementService>();
+        services.AddTransient<MenuService>();
         return services;
     }
 }

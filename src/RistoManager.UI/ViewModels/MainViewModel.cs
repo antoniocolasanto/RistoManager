@@ -32,6 +32,7 @@ public partial class MainViewModel : ViewModelBase
     public SuppliersViewModel Suppliers { get; }
     public PurchasesViewModel Purchases { get; }
     public RecipesViewModel Recipes { get; }
+    public MenuViewModel Menu { get; }
 
     public bool CanInteract => !IsBusy;
 
@@ -43,7 +44,8 @@ public partial class MainViewModel : ViewModelBase
         IngredientsViewModel ingredients,
         SuppliersViewModel suppliers,
         PurchasesViewModel purchases,
-        RecipesViewModel recipes)
+        RecipesViewModel recipes,
+        MenuViewModel menu)
     {
         _backupService = backupService;
         _backupSettings = backupSettings;
@@ -52,6 +54,7 @@ public partial class MainViewModel : ViewModelBase
         Suppliers = suppliers;
         Purchases = purchases;
         Recipes = recipes;
+        Menu = menu;
         backupStatus.StatusChanged += OnAutomaticBackupStatusChanged;
         BackupStatusMessage = backupSettings.AutomaticEnabled
             ? $"Backup automatico ogni {backupSettings.AutomaticIntervalHours} ore; conservazione di {backupSettings.RetentionCount} copie."

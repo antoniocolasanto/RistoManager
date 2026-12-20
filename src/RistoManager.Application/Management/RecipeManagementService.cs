@@ -139,12 +139,7 @@ public sealed class RecipeManagementService(IRecipeDataStore store, IInventoryDa
     {
         var recipe = await store.GetRecipeAsync(recipeId, cancellationToken)
             ?? throw new InvalidOperationException("La ricetta selezionata non esiste più.");
-        var version = recipe.Versions
-            .Where(candidate => candidate.EffectiveFrom <= costDate)
-            .OrderByDescending(candidate => candidate.EffectiveFrom)
-            .ThenByDescending(candidate => candidate.VersionNumber)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException("Alla data selezionata non esiste ancora una versione della ricetta.");
+        var version = recipe.VersionAt(costDate);
         var ingredientIds = version.Lines.Select(line => line.IngredientId).Distinct().ToArray();
         var prices = await store.GetLatestPurchasePricesAsOfAsync(ingredientIds, costDate, cancellationToken);
         return RecipeCostCalculator.Calculate(version, costDate, prices, targetFoodCostPercent);

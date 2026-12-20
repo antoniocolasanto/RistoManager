@@ -16,6 +16,7 @@ public sealed class RistoManagerDbContext(DbContextOptions<RistoManagerDbContext
     public DbSet<Recipe> Recipes => Set<Recipe>();
     public DbSet<RecipeVersion> RecipeVersions => Set<RecipeVersion>();
     public DbSet<RecipeLine> RecipeLines => Set<RecipeLine>();
+    public DbSet<MenuDish> MenuDishes => Set<MenuDish>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

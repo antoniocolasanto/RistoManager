@@ -311,6 +311,9 @@
                 </Grid>
             </TabItem>
 
+            <TabItem Header="Menu e marginalità" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Menu}">
+                <local:MenuView/>
+            </TabItem>
             <TabItem Header="Backup e ripristino">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="680" Background="White" Margin="20" >
                     <TextBlock Text="Protezione dei dati" FontSize="20" FontWeight="SemiBold" Margin="18,18,18,8"/>

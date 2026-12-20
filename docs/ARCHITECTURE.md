@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le Fasi 1–5 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 47 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le Fasi 1–6 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 52 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -33,7 +33,8 @@ Le migrations sono progressive:
 
 1. `20261127201210_PersistenceFoundation`: baseline tecnica, senza tabelle gestionali.
 2. `20261207184110_Phase4Inventory`: ingredienti, fornitori, acquisti e righe acquisto.
-3. `20261207184959_Phase5RecipesFoodCost`: ricette, versioni e righe ricetta.
+3. `20261207184959_Phase5RecipesFoodCost` per ricette, versioni e righe ricetta.
+4. `20261220170410_Phase6Menu` per i piatti del menu.
 
 Le chiavi esterne verso anagrafiche e versioni storiche usano `Restrict`: l'archiviazione è reversibile e i record referenziati non si possono cancellare fisicamente. Gli indici supportano ricerca per nome, filtro archiviati, date di acquisto, fornitore e consultazione degli ingredienti nelle righe.
 
@@ -57,6 +58,14 @@ Il `RecipeCostCalculator` riceve una mappa di prezzi già risolti e non conosce 
 
 Il margine mostrato è prezzo di vendita meno costo degli ingredienti per porzione; non rappresenta utile netto o margine dopo manodopera, affitto, imposte e altri costi del ristorante.
 
+## Menu e simulazioni
+
+`MenuDish` conserva nome, riferimento alla ricetta, prezzo corrente per porzione in euro, stato di archiviazione e revisione. Il prezzo viene arrotondato ai centesimi con `AwayFromZero` e deve restare positivo. Il vincolo SQLite verifica il segno e la colonna TEXT preserva il decimale. La revisione è un token di concorrenza EF. Una modifica basata su una revisione superata richiede di ricaricare il menu.
+
+`MenuService` sceglie la versione efficace alla data di analisi. Per isolare i rincari applica alla stessa composizione sia gli ultimi prezzi disponibili alla data di confronto sia quelli alla data di analisi. Il prezzo di vendita è quello attualmente salvato sul piatto, indipendente dal prezzo opzionale nella ricetta. Il confronto misura la variazione del costo unitario a composizione costante. Non ricostruisce il listino storico né le vendite effettive.
+
+`MenuCostCalculator` prepara in memoria le righe per `RecipeCostCalculator`. La sostituzione riguarda una sola riga identificata per ID, mantenendo quantità, unità e famiglia. Le altre occorrenze dello stesso ingrediente non cambiano. Il calcolo non scrive sul database. La variazione di costo è il costo di analisi meno quello di confronto. La variazione di margine è il margine simulato meno quello di analisi. Entrambe usano importi per porzione a quattro decimali e restano assenti se manca uno dei termini.
+
 ## Unità e valori economici
 
 Le conversioni automatiche operano solo dentro una famiglia: massa (mg/g/kg), volume (ml/l), conteggio (unità/pezzi). Massa e volume non si convertono senza densità specifica dell'ingrediente. Le conversioni sono calcolate in `decimal`.
@@ -76,7 +85,7 @@ Importi fiscali, IVA, arrotondamenti fattura e riconciliazione acquisti/fatture 
 
 ## UI e gestione errori
 
-La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono OCR, dati demo o modifiche autonome dell'AI.
+La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono OCR, dati demo o modifiche autonome dell'AI.
 
 ## Backup, permessi e distribuzione
 
@@ -93,5 +102,5 @@ La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataU
 - I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
 - I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
 - La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
-- Non sono implementati menu, simulazioni, fatture/OCR, spese, dashboard/report, AI locale e installer.
+- Non sono implementati fatture/OCR, spese, dashboard/report, AI locale e installer.
 - Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.

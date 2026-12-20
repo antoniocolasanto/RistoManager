@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddSingleton<IDatabaseBackupService, SqliteDatabaseBackupService>();
         services.AddSingleton<IInventoryDataStore, SqliteInventoryDataStore>();
         services.AddSingleton<IRecipeDataStore, SqliteRecipeDataStore>();
+        services.AddSingleton<IMenuDataStore, SqliteMenuDataStore>();
         services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
 
         return services;

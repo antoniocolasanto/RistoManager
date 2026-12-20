@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono implementate: anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 47 test (14 unitari, 33 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 aggiunge il menu con simulazioni. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 52 test (16 unitari, 36 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
 Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
@@ -17,9 +17,10 @@ Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il 
 - Ricette versionate con data di efficacia, porzioni, ingredienti e snapshot dei nomi e dei dati nutrizionali.
 - Costo totale e per porzione, food cost, margine lordo sugli ingredienti e prezzo suggerito per food cost obiettivo.
 - Prezzi storici “alla data”: usa l'acquisto più recente non successivo alla data e segnala i prezzi mancanti; non usa acquisti futuri.
+- Menu e marginalità per porzione. Salva il piatto collegandolo a una ricetta e indica il prezzo di vendita. Confronta i costi di acquisto a due date o prova un altro prezzo e una sostituzione senza salvare lo scenario.
 - Backup locali manuali e automatici, verifica e ripristino controllato.
 
-Fatture e OCR, spese, menu, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
+Fatture e OCR, spese, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
 
 ## Tecnologie
 

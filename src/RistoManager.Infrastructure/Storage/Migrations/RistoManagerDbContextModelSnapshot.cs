@@ -59,6 +59,44 @@ namespace RistoManager.Infrastructure.Storage.Migrations
                     b.ToTable("Ingredients", (string)null);
                 });
 
+            modelBuilder.Entity("RistoManager.Core.Domain.MenuDish", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId");
+
+                    b.HasIndex("IsArchived", "Name");
+
+                    b.ToTable("MenuDishes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MenuDish_Name", "length(trim(Name)) BETWEEN 1 AND 160");
+
+                            t.HasCheckConstraint("CK_MenuDish_Price", "CAST(Price AS NUMERIC) > 0");
+                        });
+                });
+
             modelBuilder.Entity("RistoManager.Core.Domain.Purchase", b =>
                 {
                     b.Property<Guid>("Id")
@@ -337,6 +375,15 @@ namespace RistoManager.Infrastructure.Storage.Migrations
                         });
 
                     b.Navigation("Nutrition");
+                });
+
+            modelBuilder.Entity("RistoManager.Core.Domain.MenuDish", b =>
+                {
+                    b.HasOne("RistoManager.Core.Domain.Recipe", null)
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RistoManager.Core.Domain.Purchase", b =>

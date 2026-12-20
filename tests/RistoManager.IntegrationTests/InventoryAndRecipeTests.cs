@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -155,10 +157,118 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(400m, result.NutritionPerRecipe.Calories);
         Assert.Equal(200m, result.NutritionPerServing.Calories);
         using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
-        Assert.Equal(3, context.Database.GetAppliedMigrations().Count());
+        Assert.Equal(4, context.Database.GetAppliedMigrations().Count());
         Assert.Equal(1, context.Recipes.Count());
         Assert.Equal(1, context.RecipeVersions.Count());
         Assert.Equal(1, context.RecipeLines.Count());
+    }
+
+    [Fact]
+    public async Task MenuMigrationPreservesPhaseFiveRecipeAndBacksUpBeforeCreatingTable()
+    {
+        using var store = new TemporaryStore();
+        store.Options.Paths.EnsureDataDirectory();
+        using var services = new ServiceCollection().AddLogging().AddApplication()
+            .AddInfrastructure(store.Options).BuildServiceProvider();
+        var factory = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>();
+        using (var context = factory.CreateDbContext())
+            await context.GetService<IMigrator>().MigrateAsync("20261207184959_Phase5RecipesFoodCost");
+
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var recipes = services.GetRequiredService<RecipeManagementService>();
+        var id = await recipes.SaveVersionAsync(NewRecipe("Pane", new DateOnly(2026, 1, 1), 2, null,
+            new RecipeLineInput(flour.Id, 400m, MeasurementUnit.Gram)));
+        var initializer = services.GetRequiredService<IDatabaseInitializer>();
+        await initializer.InitializeAsync();
+        await initializer.InitializeAsync();
+        using var db = factory.CreateDbContext();
+        Assert.Empty(db.MenuDishes);
+        Assert.Equal(id, db.Recipes.Single().Id);
+        Assert.Equal(flour.Id, db.RecipeLines.Single().IngredientId);
+        var backup = Assert.Single(Directory.GetFiles(Path.Combine(store.Options.Paths.DataDirectory, "Backups"),
+            "*beforemigration*.db"));
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = backup, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        using var query = connection.CreateCommand();
+        query.CommandText = "SELECT count(*) FROM Recipes";
+        Assert.Equal(1L, query.ExecuteScalar());
+        query.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='MenuDishes'";
+        Assert.Equal(0L, query.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task MenuSurvivesReopeningAndRejectsStaleEditsAndArchivedRecipes()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var recipes = services.GetRequiredService<RecipeManagementService>();
+        var menu = services.GetRequiredService<MenuService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var id = await recipes.SaveVersionAsync(NewRecipe("Base", new DateOnly(2026, 1, 1), 2, null,
+            new RecipeLineInput(flour.Id, 400m, MeasurementUnit.Gram)));
+        var dish = await menu.SaveAsync(null, "Pizza", id, 11m);
+        var updated = await menu.SaveAsync(dish, "Pizza rossa", id, 12.345m);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => menu.SaveAsync(dish, "Vecchio", id, 10m));
+        await menu.SetArchivedAsync(updated, true);
+        Assert.Empty(await menu.ListAsync());
+        using var reopened = await CreateServicesAsync(store.Options);
+        var other = reopened.GetRequiredService<MenuService>();
+        var archived = Assert.Single(await other.ListAsync(true));
+        Assert.True(archived.IsArchived);
+        Assert.Equal("Pizza rossa", archived.Name);
+        Assert.Equal(12.35m, archived.Price);
+        await other.SetArchivedAsync(archived, false);
+        Assert.Equal(dish.Id, Assert.Single(await menu.ListAsync()).Id);
+        await recipes.ArchiveAsync(id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => menu.SaveAsync(null, "Altra", id, 3m));
+    }
+
+    [Fact]
+    public async Task MenuIsolatesPriceChangesAndNeverWritesScenarios()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var recipes = services.GetRequiredService<RecipeManagementService>();
+        var menu = services.GetRequiredService<MenuService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var alternative = await inventory.SaveIngredientAsync(NewIngredient("Semola", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var first = new DateOnly(2026, 1, 1);
+        var second = first.AddDays(1);
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, first, flour.Id, 1, 1000, 2));
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, second, flour.Id, 1, 1000, 3));
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, second.AddDays(1), flour.Id, 1, 1000, 99));
+        var input = NewRecipe("Pane", first, 1, 8m, new RecipeLineInput(flour.Id, 400, MeasurementUnit.Gram));
+        var id = await recipes.SaveVersionAsync(input);
+        await recipes.SaveVersionAsync(input with { Id = id, EffectiveFrom = second, Servings = 2 });
+        var dish = await menu.SaveAsync(null, "Porzione", id, 5m);
+        var result = await menu.AnalyzeAsync(dish, second, first, new MenuScenario(6m));
+        Assert.Equal(0.40m, result.PreviousPrices.CostPerServing);
+        Assert.Equal(0.60m, result.Current.CostPerServing);
+        Assert.Equal(0.20m, result.CostChange);
+        Assert.Equal(12m, result.Current.FoodCostPercent);
+        Assert.Equal(10m, result.Simulation!.FoodCostPercent);
+        Assert.Equal(1m, result.MarginChange);
+        var change = new MenuScenario(4m, Assert.Single(result.Lines).Id, alternative.Id);
+        var missing = await menu.AnalyzeAsync(dish, second, first.AddDays(-1), change);
+        Assert.Null(missing.CostChange);
+        Assert.Null(missing.Simulation!.CostPerServing);
+        Assert.Equal("Semola", Assert.Single(missing.Simulation.MissingPriceIngredients));
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, second, alternative.Id, 1, 1000, 1));
+        var simulated = await menu.AnalyzeAsync(dish, second, first, change);
+        Assert.Equal(0.20m, simulated.Simulation!.CostPerServing);
+        Assert.Equal(3.80m, simulated.Simulation.IngredientGrossMarginPerServing);
+        Assert.Equal(5m, Assert.Single(await menu.ListAsync()).Price);
+        var details = await recipes.GetRecipeDetailsAsync(id);
+        Assert.Equal(2, details!.Versions.Count);
+        Assert.Equal(flour.Id, Assert.Single(details.CurrentLines).IngredientId);
+        Assert.Equal(8m, (await recipes.CalculateCostAsync(id, second)).SellingPricePerServing);
+        await Assert.ThrowsAsync<ArgumentException>(() => menu.AnalyzeAsync(dish, first, second));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => menu.AnalyzeAsync(dish, first, first, change));
     }
 
     private static IngredientInput NewIngredient(

@@ -3,12 +3,12 @@
 ## Verifica corrente
 
 - **Data:** 20 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `c1b8886` (`Implement phase 3 backup and restore`).
-- **Ambito del consolidamento** — Fasi 4 e 5, correzioni emerse dal collaudo e documentazione.
+- **Repository:** branch `main`, commit di base `c3fe640` (Fasi 4 e 5).
+- **Fase 6** — Menu, marginalità e simulazioni consolidati dopo il collaudo con SQLite temporaneo.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 33 test d'integrazione con SQLite reale e 14 test unitari superati.
-- **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4 e 5 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
-- **Migrations:** sono presenti la migration baseline e due nuove migrations; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
+- **Test:** 36 test d'integrazione con SQLite reale e 16 test unitari superati.
+- **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
+- **Migrations:** sono presenti la migration baseline e le tre migrations delle Fasi 4–6; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
 La Fase 1 è consolidata nel commit `b8492ad`; la Fase 2 nel commit `a9243a5`; la Fase 3 nel commit `c1b8886`. Le Fasi 4 e 5 risultano implementate, verificate e consolidate insieme.
 
@@ -72,6 +72,19 @@ Le calorie per porzione sono passate da 700 a 350. Una seconda ricetta con 0,4 k
 
 Corrette anche la sovrapposizione dei pannelli, le selezioni dopo il salvataggio e la visualizzazione di valori assenti. L'ultima sessione non ha ripetuto gli avvisi EF sulle collezioni delle ricette. Dopo la chiusura sono stati rifiniti i messaggi di cambio scheda e rimozione riga e il singolare di porzione. Questi ultimi ritocchi sono stati compilati e sottoposti alla suite automatica, senza ulteriore passaggio grafico.
 
+## Fase 6 — menu e marginalità
+
+La scheda **Menu e marginalità** consente di gestire piatti, prezzi, archiviazione reversibile e simulazioni. Il confronto tiene fissi il prezzo del piatto e la versione della ricetta alla data di analisi. La simulazione è temporanea e può sostituire una riga e cambiare il prezzo nella stessa prova.
+
+La suite comprende cinque nuovi test. Coprono validazione, arrotondamento, margine negativo, ingredienti ripetuti, unità incompatibili, riapertura, aggiornamenti obsoleti, versioni, prezzi futuri o assenti e isolamento delle simulazioni. Un test migra un archivio della Fase 5 con una ricetta e controlla che la copia preventiva contenga la ricetta e preceda la creazione di `MenuDishes`. Due inizializzazioni consecutive preservano la ricetta e producono un solo backup preventivo.
+
+Prova WPF automatizzata con uno strumento temporaneo esterno alla suite. Avvio della finestra reale, compilazione dei controlli, esecuzione dei comandi e controllo visivo della schermata anche a 1050 × 700. Procedura ripetibile con dati sintetici su archivio isolato:
+
+1. Registrare farina a 2 €/kg prima della data di confronto, poi a 3 €/kg alla data di analisi. Registrare semola a 1 €/kg alla data di analisi.
+2. Creare una ricetta con 400 g di farina per due porzioni e salvare un piatto a 5 €. Verificare che il costo passi da 0,40 a 0,60 € e il food cost dall'8% al 12%.
+3. Sostituire la farina con semola e provare 4 €. Risultato osservato per porzione di 0,20 € di costo, 5% di food cost, 3,80 € di margine e variazione di −0,60 €. Il listino resta a 5 €.
+4. Verificare il rifiuto di un prezzo non numerico, azzerare la prova, salvare esplicitamente 6 €, archiviare e ripristinare il piatto. Il prezzo rimane 6 €.
+
 ## Decisioni tecniche mantenute
 
 - `Core` contiene dominio, unità e calcoli; `Application` orchestra i casi d'uso; `Infrastructure` implementa store EF/SQLite; WPF usa ViewModel e servizi applicativi.
@@ -86,8 +99,8 @@ Corrette anche la sovrapposizione dei pannelli, le selezioni dopo il salvataggio
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
 4. Le nuove funzioni non sono ancora state provate con un account Windows standard, sotto concorrenza prolungata o con un arresto forzato durante scritture.
-5. Il prodotto non include ancora menu e simulazioni (Fase 6), fatture/documenti/OCR, spese/report, assistente AI o installer e aggiornamenti.
+5. Il prodotto non include ancora fatture/documenti/OCR, spese/report, assistente AI o installer e aggiornamenti.
 
 ## Prossimo passo
 
-Le Fasi 4 e 5 sono implementate e i controlli automatizzati richiesti sono riusciti. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 6 non è stata avviata.
+La Fase 6 è stata collaudata su database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 7 resta pianificata.

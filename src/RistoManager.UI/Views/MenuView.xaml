@@ -1,0 +1,153 @@
+<UserControl x:Class="RistoManager.UI.Views.MenuView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Language="it-IT">
+    <UserControl.Resources>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#19344A"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button">
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="Margin" Value="0,4,8,4"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="#12655D"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="6,0">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Padding" Value="6,6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="#E3EBF1"/>
+            <Setter Property="Foreground" Value="#19344A"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="14" IsEnabled="{Binding Ready}">
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Foreground="#814614"
+                   TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="20"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="32*" MinWidth="310"/>
+                <ColumnDefinition Width="20"/>
+                <ColumnDefinition Width="68*"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="Piatti del menu"/>
+                <WrapPanel DockPanel.Dock="Top">
+                    <Button Command="{Binding NewDishCommand}" Content="Nuovo piatto"/>
+                    <Button Command="{Binding LoadCommand}" Content="Ricarica"/>
+                    <CheckBox Content="Archiviati inclusi" IsChecked="{Binding IncludeArchived}" VerticalAlignment="Center"/>
+                </WrapPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBlock Text="Nome nel menu"/>
+                    <TextBox Text="{Binding DishName, UpdateSourceTrigger=PropertyChanged}" MaxLength="160"/>
+                    <TextBlock Text="Ricetta attiva"/>
+                    <ComboBox ItemsSource="{Binding RecipesList}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedRecipe}"/>
+                    <TextBlock Text="Prezzo di vendita per porzione (€)"/>
+                    <TextBox Text="{Binding Price, UpdateSourceTrigger=PropertyChanged}"/>
+                    <WrapPanel>
+                        <Button Style="{StaticResource Primary}" Command="{Binding SaveCommand}" Content="Salva piatto"/>
+                        <Button Command="{Binding ToggleArchiveCommand}" Content="{Binding ArchiveLabel}"/>
+                    </WrapPanel>
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding Dishes}" SelectedItem="{Binding SelectedDish}"
+                          Background="White" HorizontalGridLinesBrush="#D9E4EC" BorderBrush="#CBD9E3">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Piatto" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Prezzo €" Binding="{Binding Price, StringFormat=N2}" Width="78"/>
+                        <DataGridCheckBoxColumn Header="Archiv." Binding="{Binding IsArchived, Mode=OneWay}" Width="62"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,8,0">
+                    <TextBlock Style="{StaticResource Heading}" Text="Marginalità per porzione"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                        <Run Text="Piatto salvato · "/><Run FontWeight="SemiBold" Text="{Binding SelectedDish.Name, Mode=OneWay, TargetNullValue=Seleziona un piatto, FallbackValue=Seleziona un piatto}"/>
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Foreground="#47586B"
+                        Text="Il confronto usa la ricetta alla data di analisi e il prezzo di vendita salvato per entrambe le date. Cambiano solo i prezzi di acquisto."/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <StackPanel Width="160" Margin="0,0,12,0">
+                            <TextBlock Text="Confronta con"/>
+                            <DatePicker SelectedDate="{Binding ReferenceDate}" Height="32"/>
+                        </StackPanel>
+                        <StackPanel Width="160" Margin="0,0,12,0">
+                            <TextBlock Text="Data di analisi"/>
+                            <DatePicker SelectedDate="{Binding AnalysisDate}" Height="32"/>
+                        </StackPanel>
+                        <Button VerticalAlignment="Bottom" Margin="0" Content="Confronta" Command="{Binding CompareCommand}"/>
+                    </WrapPanel>
+                    <DataGrid ItemsSource="{Binding Rows}" CanUserSortColumns="False" Height="140"
+                              Background="White" HorizontalGridLinesBrush="#D9E4EC" BorderBrush="#CBD9E3">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Label}" Value="Simulazione">
+                                        <Setter Property="Background" Value="#DDF2ED"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Scenario" Binding="{Binding Label}" Width="1.5*"/>
+                            <DataGridTextColumn Header="Vendita €" Binding="{Binding Result.SellingPricePerServing, StringFormat=N2}" Width="*"/>
+                            <DataGridTextColumn Header="Costo €" Binding="{Binding Result.CostPerServing, StringFormat=0.00##, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Food cost %" Binding="{Binding Result.FoodCostPercent, StringFormat=N2, TargetNullValue=—}" Width="*"/>
+                            <DataGridTextColumn Header="Margine €" Binding="{Binding Result.IngredientGrossMarginPerServing, StringFormat=0.00##, TargetNullValue=—}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="#12655D" TextWrapping="Wrap"/>
+                    <TextBlock Text="Il margine considera solo gli ingredienti. Sono esclusi personale, imposte e altre spese."
+                        Foreground="#47586B" TextWrapping="Wrap" Margin="0,6,0,16"/>
+                    <Border Background="#EFF6F5" Padding="14" CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Heading}" Text="Simulazione senza salvataggio"/>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                                Text="Prova un prezzo diverso o sostituisci una riga a parità di quantità. Le modifiche restano in questa anteprima."/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="128"/>
+                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Text="Prezzo di prova (€)"/>
+                                    <TextBox Text="{Binding TrialPrice, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                    <TextBlock Text="Riga da sostituire"/>
+                                    <ComboBox ItemsSource="{Binding Lines}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedLine}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Alternativa compatibile"/>
+                                    <ComboBox ItemsSource="{Binding Alternatives}" DisplayMemberPath="Name" SelectedItem="{Binding Replacement}"/>
+                                </StackPanel>
+                            </Grid>
+                            <WrapPanel>
+                                <Button Content="Simula" Style="{StaticResource Primary}" Command="{Binding SimulateCommand}"/>
+                                <Button Content="Azzera prova" Command="{Binding ResetScenarioCommand}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

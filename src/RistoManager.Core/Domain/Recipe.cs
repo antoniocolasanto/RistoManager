@@ -72,6 +72,13 @@ public sealed class Recipe
         return version;
     }
 
+    public RecipeVersion VersionAt(DateOnly date) => Versions
+        .Where(version => version.EffectiveFrom <= date)
+        .OrderByDescending(version => version.EffectiveFrom)
+        .ThenByDescending(version => version.VersionNumber)
+        .FirstOrDefault()
+        ?? throw new InvalidOperationException("Alla data selezionata non esiste ancora una versione della ricetta.");
+
     public void Archive()
     {
         IsArchived = true;
