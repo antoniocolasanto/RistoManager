@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         if (tab.DataContext is PurchasesViewModel purchases) await purchases.LoadAsync();
         if (tab.DataContext is RecipesViewModel recipes) await recipes.RefreshIngredientsAsync();
         if (tab.DataContext is MenuViewModel menu) await menu.LoadAsync();
+        if (tab.DataContext is InvoicesViewModel invoices) await invoices.LoadAsync();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

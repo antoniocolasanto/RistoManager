@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 aggiunge il menu con simulazioni. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 52 test (16 unitari, 36 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 61 test (23 unitari, 38 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
 Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
@@ -20,7 +20,15 @@ Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il 
 - Menu e marginalità per porzione. Salva il piatto collegandolo a una ricetta e indica il prezzo di vendita. Confronta i costi di acquisto a due date o prova un altro prezzo e una sostituzione senza salvare lo scenario.
 - Backup locali manuali e automatici, verifica e ripristino controllato.
 
-Fatture e OCR, spese, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
+Spese, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
+
+## Fatture e lettura locale
+
+Apri **Fatture → Nuova fattura**. Compila i dati a mano o scegli **Importa PDF o immagine**. Sono supportati PDF fino a 15 pagine, JPEG e PNG fino a 25 megapixel, con un limite di 20 MiB per file. Per i PDF con un livello di testo errato puoi selezionare **Forza OCR sui PDF** e reimportare il file. Verifica prima di sostituire una bozza.
+
+Confronta i dati proposti con il documento originale. Seleziona un fornitore già registrato, verifica numero, data, imponibile, IVA e totale. Usa la virgola per i decimali. Modifica le celle con doppio clic e aggiungi le righe mancanti. Seleziona gli eventuali acquisti già registrati e conferma. La fattura non genera movimenti né ingredienti. In **Archivio fatture** cerca per numero o fornitore ed esporta una copia dell'originale con un nuovo nome.
+
+UI e Documents usano il target Windows 10 build 19041. La build include il modello italiano e i binari OCR. Non occorrono Ollama né download all'apertura delle fatture. Per ripetere la prova documentale autonoma su Windows con .NET 10, dalla radice del progetto esegui `dotnet run --file tests/InvoiceReading.cs`. Usa file sintetici temporanei senza aprire il database.
 
 ## Tecnologie
 
@@ -39,7 +47,7 @@ src/
   RistoManager.Infrastructure/   SQLite, EF Core, migrations e backup
   RistoManager.UI/               WPF, MVVM e composition root
   RistoManager.AI/               Integrazione locale opzionale (pianificata)
-  RistoManager.Documents/        Documenti e OCR locale (pianificati)
+  RistoManager.Documents/        PDF, immagini e OCR italiano offline
 tests/
   RistoManager.UnitTests/
   RistoManager.IntegrationTests/

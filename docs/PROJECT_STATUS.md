@@ -2,19 +2,19 @@
 
 ## Verifica corrente
 
-- **Data:** 20 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `c3fe640` (Fasi 4 e 5).
+- **Data:** 23 dicembre 2026 (Europe/Warsaw).
+- **Repository:** branch `main`, commit di base `b48feb0` (Fase 6).
 - **Fase 6** — Menu, marginalità e simulazioni consolidati dopo il collaudo con SQLite temporaneo.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 36 test d'integrazione con SQLite reale e 16 test unitari superati.
+- **Test:** 38 test d'integrazione con SQLite reale e 23 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
-- **Migrations:** sono presenti la migration baseline e le tre migrations delle Fasi 4–6; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
+- **Migrations:** sono presenti la migration baseline e le quattro migrations delle Fasi 4–7; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
 La Fase 1 è consolidata nel commit `b8492ad`; la Fase 2 nel commit `a9243a5`; la Fase 3 nel commit `c1b8886`. Le Fasi 4 e 5 risultano implementate, verificate e consolidate insieme.
 
 ## Risultati delle verifiche
 
-Il 20 dicembre la build degli 8 progetti e la suite sono riuscite con SDK 10.0.405. I comandi usano il profilo CLI temporaneo e il ripristino dei pacchetti già disponibile.
+Il 23 dicembre la build degli 8 progetti e la suite sono riuscite con SDK 10.0.405. I comandi usano il profilo CLI temporaneo e il ripristino dei pacchetti già disponibile.
 
 ```powershell
 dotnet build RistoManager.slnx --no-restore -m:1 -nodeReuse:false -p:UseSharedCompilation=false
@@ -85,6 +85,16 @@ Prova WPF automatizzata con uno strumento temporaneo esterno alla suite. Avvio d
 3. Sostituire la farina con semola e provare 4 €. Risultato osservato per porzione di 0,20 € di costo, 5% di food cost, 3,80 € di margine e variazione di −0,60 €. Il listino resta a 5 €.
 4. Verificare il rifiuto di un prezzo non numerico, azzerare la prova, salvare esplicitamente 6 €, archiviare e ripristinare il piatto. Il prezzo rimane 6 €.
 
+## Fase 7 — verifica del 23 dicembre 2026
+
+Fase consolidata con modello OCR italiano e collaudo documentale ripetibile. La build della solution non produce avvisi. Sono passati 61 test xUnit, inclusi i controlli su conferma, numeri italiani, IVA, duplicati, acquisti di fornitori diversi e ripristino degli allegati. EF non rileva differenze tra modello e snapshot.
+
+Il test separato `dotnet run --file tests/InvoiceReading.cs` genera e legge PDF testuale, PDF con OCR forzato, JPEG, PNG, scansione PDF e PDF misto. Verificati anche formato errato e cancellazione prima della lettura. Il documento sintetico contiene una riga di farina da 2 kg a 5 €/kg e un totale di 11 € con 1 € di IVA. I risultati non misurano l'accuratezza su documenti reali.
+
+Prova WPF con strumento temporaneo esterno alla suite, profilo isolato e dati sintetici. Verificati caricamento della schermata, importazione tramite ViewModel, correzione del numero prima del salvataggio, salvataggio manuale senza allegato, ricerca e copia del PDF identica byte per byte. I dialoghi nativi e la conferma tramite mouse non sono stati automatizzati. La compilazione dello strumento esterno ha prodotto avvisi CS1701 sui riferimenti al runtime di CommunityToolkit. Entrambe le prove WPF sono terminate correttamente.
+
+Da collaudare fatture anonimizzate di fornitori diversi, impaginazioni complesse, scansioni inclinate, interruzione durante OCR, dipendenze native su macchina pulita e crescita dei backup. Il modello italiano è incluso nel repository. Nessuna prova sulla cartella ProgramData.
+
 ## Decisioni tecniche mantenute
 
 - `Core` contiene dominio, unità e calcoli; `Application` orchestra i casi d'uso; `Infrastructure` implementa store EF/SQLite; WPF usa ViewModel e servizi applicativi.
@@ -99,8 +109,8 @@ Prova WPF automatizzata con uno strumento temporaneo esterno alla suite. Avvio d
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
 4. Le nuove funzioni non sono ancora state provate con un account Windows standard, sotto concorrenza prolungata o con un arresto forzato durante scritture.
-5. Il prodotto non include ancora fatture/documenti/OCR, spese/report, assistente AI o installer e aggiornamenti.
+5. Il prodotto non include ancora spese/report, assistente AI o installer e aggiornamenti.
 
 ## Prossimo passo
 
-La Fase 6 è stata collaudata su database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 7 resta pianificata.
+La Fase 7 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta pianificata.

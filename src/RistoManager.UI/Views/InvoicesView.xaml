@@ -1,0 +1,129 @@
+<UserControl x:Class="RistoManager.UI.Views.InvoicesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Language="it-IT">
+    <UserControl.Resources>
+        <Style x:Key="Title" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Foreground" Value="#19344A"/>
+            <Setter Property="Margin" Value="0,4,0,8"/>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button">
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Margin" Value="0,4,10,4"/>
+            <Setter Property="Background" Value="#12655D"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Annulla lettura" Command="{Binding CancelCommand}" IsEnabled="{Binding ReadingFile}"/>
+            <TextBlock Text="{Binding Status}" Foreground="#814614" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TabControl IsEnabled="{Binding Ready}">
+            <TabItem Header="Nuova fattura">
+                <DockPanel Margin="12">
+                    <WrapPanel DockPanel.Dock="Top">
+                        <Button Content="Importa PDF o immagine" Style="{StaticResource Primary}" Click="Import_Click"/>
+                        <CheckBox Content="Forza OCR sui PDF" IsChecked="{Binding ForceOcr}" Margin="6,0,18,0" VerticalAlignment="Center"/>
+                        <Button Content="Svuota bozza" Click="Clear_Click"/>
+                        <TextBlock Text="{Binding FileLabel}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </WrapPanel>
+                    <DockPanel DockPanel.Dock="Bottom">
+                        <Button DockPanel.Dock="Right" Content="Conferma e salva" Click="Confirm_Click" Style="{StaticResource Primary}"/>
+                        <TextBlock Text="* Campi obbligatori. Controlla gli importi e gli acquisti collegati prima di salvare." TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <Grid Margin="0,8,10,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Title}" Text="Dati da verificare"/>
+                                <TextBlock Text="Fornitore *"/>
+                                <ComboBox ItemsSource="{Binding Suppliers}" SelectedItem="{Binding SelectedSupplier}" DisplayMemberPath="Name"/>
+                                <UniformGrid Columns="3">
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="Numero *"/><TextBox Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="Data (gg/mm/aaaa) *"/><TextBox Text="{Binding InvoiceDate, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="P. IVA fornitore"/><TextBox Text="{Binding VatNumber, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="Imponibile €"/><TextBox Text="{Binding Net, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="IVA €"/><TextBox Text="{Binding Tax, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        <StackPanel Margin="0,0,10,0"><TextBlock Text="Totale € *"/><TextBox Text="{Binding Total, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                </UniformGrid>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Rimuovi" Command="{Binding RemoveRowCommand}"/>
+                                    <Button DockPanel.Dock="Right" Content="+ Riga" Command="{Binding AddRowCommand}"/>
+                                    <TextBlock Text="Prodotti e servizi" Style="{StaticResource Title}"/>
+                                </DockPanel>
+                                <DataGrid x:Name="Products" IsReadOnly="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                                          ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Height="170" Background="White"
+                                          AutoGenerateColumns="False" HorizontalGridLinesBrush="#D9E4EC">
+                                    <DataGrid.Columns>
+                            <DataGridTextColumn Header="Descrizione" Binding="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Width="2.3*"/>
+                            <DataGridTextColumn Header="Quantità" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="Unità" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="0.8*"/>
+                            <DataGridTextColumn Header="Prezzo €" Binding="{Binding UnitPrice, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="Importo €" Binding="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="IVA %" Binding="{Binding VatRate, UpdateSourceTrigger=PropertyChanged}" Width="0.7*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Testo originale" Style="{StaticResource Title}"/>
+                                <TextBox IsReadOnly="True" Text="{Binding Source, Mode=OneWay}" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="190"/>
+                                <TextBlock Text="Acquisti da collegare" Style="{StaticResource Title}"/>
+                                <TextBlock Text="Facoltativo. Sono disponibili gli acquisti del fornitore ancora senza fattura." TextWrapping="Wrap"/>
+                                <ListBox ItemsSource="{Binding Purchases}" Height="124" Margin="0,6,0,0">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Label}" IsChecked="{Binding Chosen}" Padding="4" VerticalContentAlignment="Center"/>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Archivio fatture">
+                <DockPanel Margin="12">
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Content="Cerca" Command="{Binding FindCommand}"/>
+                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Text="Numero o fornitore" Margin="0,0,10,0"/>
+                        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,8,4"/>
+                    </DockPanel>
+                    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding Archive}" SelectedItem="{Binding SelectedInvoice}" Height="164" Background="White">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Data" Binding="{Binding Date, StringFormat=dd/MM/yyyy}" Width="110"/>
+                            <DataGridTextColumn Header="Numero" Binding="{Binding Number}" Width="*"/>
+                            <DataGridTextColumn Header="Fornitore" Binding="{Binding Supplier}" Width="2*"/>
+                            <DataGridTextColumn Header="Totale €" Binding="{Binding Total, StringFormat=N2}" Width="110"/>
+                            <DataGridTextColumn Header="Allegato" Binding="{Binding FileName}" Width="2*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <WrapPanel>
+                                <Button Content="Salva copia originale" Click="Export_Click"/>
+                                <TextBlock Margin="8" Text="{Binding Details.VatNumber, StringFormat='P. IVA {0}'}"/>
+                                <TextBlock Margin="8" Text="{Binding Details.Net, StringFormat='Imponibile {0:N2} €'}"/>
+                                <TextBlock Margin="8" Text="{Binding Details.Tax, StringFormat='IVA {0:N2} €'}"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding LinkedOrders}" TextWrapping="Wrap" Margin="4"/>
+                            <DataGrid ItemsSource="{Binding Details.Lines}" Height="124" Background="White">
+                                <DataGrid.Columns>
+                            <DataGridTextColumn Header="Descrizione" Binding="{Binding Description}" Width="2.3*"/>
+                            <DataGridTextColumn Header="Quantità" Binding="{Binding Quantity}" Width="*"/>
+                            <DataGridTextColumn Header="Unità" Binding="{Binding Unit}" Width="0.8*"/>
+                            <DataGridTextColumn Header="Prezzo €" Binding="{Binding UnitPrice}" Width="*"/>
+                            <DataGridTextColumn Header="Importo €" Binding="{Binding Amount}" Width="*"/>
+                            <DataGridTextColumn Header="IVA %" Binding="{Binding VatRate}" Width="0.7*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBox IsReadOnly="True" Text="{Binding Details.SourceText, Mode=OneWay}" TextWrapping="Wrap" Height="142" VerticalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

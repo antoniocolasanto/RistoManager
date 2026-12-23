@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le Fasi 1–6 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 52 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le Fasi 1–7 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 61 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -21,7 +21,7 @@ IntegrationTests ──> Infrastructure + Application + Core
 - **Application:** casi d'uso, DTO e contratti. `InventoryManagementService` orchestra ingredienti, fornitori, acquisti e storico; `RecipeManagementService` crea versioni e coordina il calcolo as-of con il recupero dei prezzi.
 - **Infrastructure:** `RistoManagerDbContext`, configurazioni EF, migrations, servizi SQLite e backup.
 - **UI:** host WPF, DI, ViewModel e viste. I ViewModel usano servizi Application; nessuna vista accede al `DbContext`.
-- **AI** e **Documents:** moduli isolati, ancora senza le funzioni gestionali delle fasi 7 e 9.
+- **Documents** gestisce lettura ed esportazione dei file, OCR e parsing. **AI** resta isolato e pianificato.
 
 Non sono stati introdotti repository generici, mediator o ORM alternativi. `IDbContextFactory<RistoManagerDbContext>` crea un contesto breve per ogni operazione; ogni datastore smaltisce il proprio contesto. Un contesto EF non è mantenuto per la vita della finestra.
 
@@ -35,6 +35,7 @@ Le migrations sono progressive:
 2. `20261207184110_Phase4Inventory`: ingredienti, fornitori, acquisti e righe acquisto.
 3. `20261207184959_Phase5RecipesFoodCost` per ricette, versioni e righe ricetta.
 4. `20261220170410_Phase6Menu` per i piatti del menu.
+5. `20261223011208_Phase7Invoices` per fatture, righe e associazioni con gli acquisti.
 
 Le chiavi esterne verso anagrafiche e versioni storiche usano `Restrict`: l'archiviazione è reversibile e i record referenziati non si possono cancellare fisicamente. Gli indici supportano ricerca per nome, filtro archiviati, date di acquisto, fornitore e consultazione degli ingredienti nelle righe.
 
@@ -81,11 +82,24 @@ SQLite/EF Core memorizza `decimal` come `TEXT`, preservando la rappresentazione 
 | Prezzo suggerito | centesimi | arrotondamento per eccesso per non superare l'obiettivo |
 | Nutrienti calcolati | 2 decimali | `AwayFromZero` |
 
-Importi fiscali, IVA, arrotondamenti fattura e riconciliazione acquisti/fatture sono rinviati alla Fase 7; i costi presenti ora sono valori d'acquisto manuali.
+## Fatture e OCR locale
+
+`Invoice` conserva il documento in `Invoices.Original` come BLOB e il testo di origine separato dalle correzioni. L'elenco proietta solo dati di sintesi. La selezione carica il dettaglio. Il backup SQLite include allegati e testo, con conseguente aumento di spazio occupato e tempi di copia. Le copie esportate sono esterne al backup. Evitare di registrare nei log il contenuto delle fatture.
+
+`InvoiceLines` conserva quantità decimali, unità testuale, prezzo unitario a quattro decimali e importo e aliquota a due decimali. Importi di testata ai centesimi, arrotondamento AwayFromZero. Se presenti entrambi, imponibile e IVA devono sommarsi al totale. I valori sono trascritti e verificati dall'utente. Il modulo non calcola la fiscalità e non riconcilia automaticamente sconti, bolli o arrotondamenti. Non gestisce note di credito con totale negativo.
+
+Una transazione inserisce testata, righe e collegamenti. Numero normalizzato in maiuscolo univoco per anno e fornitore. Ogni acquisto compare al massimo una volta in `InvoicePurchases`. Una fattura può collegare diversi acquisti del medesimo fornitore. Non è prevista suddivisione di un acquisto tra più fatture. La Fase 8 dovrà evitare di sommare nuovamente questi importi.
+
+### Dipendenze e limiti
+
+- [PdfPig 0.1.16](https://www.nuget.org/packages/PdfPig/0.1.16) (Apache-2.0) per il testo diretto. Per ogni pagina la lettura diretta è accettata con almeno 15 caratteri alfanumerici, una cifra e nessun carattere di sostituzione. Questa euristica può perdere dettagli in pagine con immagini e intestazione testuale. È disponibile la forzatura OCR.
+- Windows.Data.Pdf rasterizza soltanto le pagine da riconoscere, con lato massimo di 2800 pixel. Windows.Graphics.Imaging verifica le dimensioni delle immagini. I due moduli Windows usano `net10.0-windows10.0.19041.0`.
+- [TesseractOCR 5.5.4](https://www.nuget.org/packages/TesseractOCR/5.5.4) (Apache-2.0) fornisce il programma nativo e Leptonica. Questa versione è compatibile con le dipendenze Microsoft.Extensions 10. Il modello [ita.traineddata](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd) è distribuito con la licenza Apache-2.0 in tessdata. SHA-256 `B8F89E1E785118DAC4D51AE042C029A64EDB5C3EE42EF73027A6D412748D8827`. Le licenze native vengono copiate nella build.
+- OCR in processo separato con input e output tramite pipe, lingua italiana, limite OpenMP di due thread. Lettura sequenziale, 20 MiB, 15 pagine PDF, 25 megapixel per foto, 200.000 caratteri e timeout cooperativo di due minuti. Le chiamate sincrone a PdfPig possono ritardare la cancellazione. Il parser privilegia etichette italiane e righe su una sola linea con descrizione, quantità e unità in entrambi gli ordini, prezzo, importo e IVA facoltativa.
 
 ## UI e gestione errori
 
-La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono OCR, dati demo o modifiche autonome dell'AI.
+La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu, fatture e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono dati demo o modifiche autonome dell'AI.
 
 ## Backup, permessi e distribuzione
 
@@ -102,5 +116,5 @@ La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataU
 - I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
 - I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
 - La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
-- Non sono implementati fatture/OCR, spese, dashboard/report, AI locale e installer.
+- Non sono implementati spese, dashboard/report, AI locale e installer.
 - Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.

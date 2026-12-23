@@ -222,6 +222,9 @@
                 </Grid>
             </TabItem>
 
+            <TabItem Header="Fatture" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Invoices}">
+                <local:InvoicesView/>
+            </TabItem>
             <TabItem Header="Ricette e food cost" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Recipes}">
                 <Grid Margin="8,14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="245"/><ColumnDefinition Width="18"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="330"/></Grid.ColumnDefinitions>

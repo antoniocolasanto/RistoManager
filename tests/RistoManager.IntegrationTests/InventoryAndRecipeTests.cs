@@ -157,7 +157,7 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(400m, result.NutritionPerRecipe.Calories);
         Assert.Equal(200m, result.NutritionPerServing.Calories);
         using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
-        Assert.Equal(4, context.Database.GetAppliedMigrations().Count());
+        Assert.Equal(5, context.Database.GetAppliedMigrations().Count());
         Assert.Equal(1, context.Recipes.Count());
         Assert.Equal(1, context.RecipeVersions.Count());
         Assert.Equal(1, context.RecipeLines.Count());
@@ -269,6 +269,58 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(8m, (await recipes.CalculateCostAsync(id, second)).SellingPricePerServing);
         await Assert.ThrowsAsync<ArgumentException>(() => menu.AnalyzeAsync(dish, first, second));
         await Assert.ThrowsAsync<InvalidOperationException>(() => menu.AnalyzeAsync(dish, first, first, change));
+    }
+
+    [Fact]
+    public async Task InvoiceRequiresReviewAndDoesNotDuplicatePurchases()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var other = await inventory.SaveSupplierAsync(NewSupplier("Altro"));
+        var date = new DateOnly(2026, 12, 1);
+        var order = await inventory.CreatePurchaseAsync(Purchase(supplier.Id, date, flour.Id, 1, 1000, 3));
+        Assert.Equal(3m, Assert.Single(await invoices.AvailableAsync(supplier.Id)).Total);
+        Invoice Make(Guid id, string number) => Invoice.Create(id, number, date, null, 3m, 0.30m, 3.30m, [], [order.Id]);
+        var invoice = Make(supplier.Id, "A/12");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmAsync(invoice, false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmAsync(Make(other.Id, "A/12"), true));
+        Assert.Empty(await invoices.SearchAsync());
+        await invoices.ConfirmAsync(invoice, true);
+        Assert.Empty(await invoices.AvailableAsync(supplier.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmAsync(Make(supplier.Id, "B/12"), true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmAsync(
+            Invoice.Create(supplier.Id, " a/12 ", date, null, null, null, 3m, [], []), true));
+        Assert.Single(await invoices.SearchAsync("mulino"));
+        Assert.Equal(order.Id, Assert.Single((await invoices.GetAsync(invoice.Id)).Purchases).PurchaseId);
+        Assert.Equal(order.Id, Assert.Single(await invoices.LinkedAsync(invoice)).Id);
+        Assert.Single(await inventory.GetPurchaseHistoryAsync());
+    }
+
+    [Fact]
+    public async Task InvoiceBackupRestoresAttachmentAndReviewedRows()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var supplier = await services.GetRequiredService<InventoryManagementService>().SaveSupplierAsync(NewSupplier("Test"));
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var backup = services.GetRequiredService<IDatabaseBackupService>();
+        var fields = new InvoiceFields("Test", "01", "23/12/2026", "IT12345678901", "10", "1", "11",
+            [new InvoiceRow { Description = "Pane", Quantity = "2", Unit = "kg", UnitPrice = "5,0000", Amount = "10", VatRate = "10" }]);
+        var original = new InvoiceImport("Test.pdf", "%PDF-1.4"u8.ToArray(), "testo", "", fields);
+        var invoice = InvoiceReview.Prepare(supplier.Id, fields, [], original);
+        await invoices.ConfirmAsync(invoice, true);
+        var copy = await backup.CreateManualBackupAsync();
+        await invoices.ConfirmAsync(InvoiceReview.Prepare(supplier.Id, fields with { Number = "02" }, []), true);
+        await backup.RestoreBackupAsync(copy.FilePath);
+        Assert.Single(await invoices.SearchAsync());
+        var restored = await invoices.GetAsync(invoice.Id);
+        Assert.Equal(original.Bytes, restored.Original);
+        Assert.Equal("testo", restored.SourceText);
+        Assert.Equal(5m, Assert.Single(restored.Lines).UnitPrice);
     }
 
     private static IngredientInput NewIngredient(

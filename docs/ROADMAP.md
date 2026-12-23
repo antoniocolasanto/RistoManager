@@ -1,6 +1,6 @@
 # Roadmap
 
-Stato aggiornato al 20 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le Fasi 1–6 sono consolidate.
+Stato aggiornato al 23 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le Fasi 1–7 sono consolidate.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
@@ -11,7 +11,7 @@ Stato aggiornato al 20 dicembre 2026. Una fase è indicata come completata solo 
 | 4 | Ingredienti, fornitori, acquisti e storico prezzi | Consolidata con la migration `20261207184110_Phase4Inventory`; build, test, salvataggi da WPF e riapertura verificati con SQLite temporaneo. |
 | 5 | Ricette, unità e food cost | Consolidata con la migration `20261207184959_Phase5RecipesFoodCost`; build, test, salvataggi da WPF e riapertura verificati con SQLite temporaneo. |
 | 6 | Menu, marginalità e simulazioni | Consolidata. Verificati WPF, simulazioni e aggiornamento da Fase 5 su SQLite temporaneo. |
-| 7 | Fatture, documenti e OCR locale | Pianificata; non iniziata. |
+| 7 | Fatture, documenti e OCR locale | Consolidata. Prove su documenti sintetici e database isolati. |
 | 8 | Spese, dashboard e report | Pianificata; non iniziata. |
 | 9 | Assistente Ollama locale opzionale | Pianificata; non iniziata. |
 | 10 | Consolidamento, sicurezza, prestazioni e test | Pianificata; prove di carico, recovery forzato e revisione finale ancora aperti. |
@@ -43,7 +43,7 @@ Stato aggiornato al 20 dicembre 2026. Una fase è indicata come completata solo 
 - Script ACL aggiornato e analizzato sintatticamente senza eseguirlo. Prova con account standard prevista in macchina virtuale in Fase 11.
 
 - Build completa: 8 progetti, 0 avvisi e 0 errori.
-- Suite: 36 test d'integrazione e 16 test unitari superati.
+- Suite: 38 test d'integrazione e 23 test unitari superati.
 - WPF: avvio visibile riuscito con `RistoManager__Database__RootDirectory` diretto a uno store SQLite temporaneo; inserimento di dati di prova e controlli dei risultati descritti in PROJECT_STATUS.md.
 - La verifica sul percorso predefinito aveva mostrato SQLite Error 14 e non è stata ripetuta sul database ProgramData durante questa sessione.
 - L'ACL osservata su ProgramData concede `Write` a `BUILTIN\Users`, difformemente dalla policy approvata. Correggere tramite provisioning installer, non all'avvio dell'app.
@@ -55,13 +55,13 @@ Stato aggiornato al 20 dicembre 2026. Una fase è indicata come completata solo 
 
 - Verificati archiviazione reversibile, protezione da aggiornamenti obsoleti e backup prima della migrazione del menu.
 
-## Fasi successive e relativi criteri
-
-### Fase 7 — Fatture e OCR
+## Fase 7 — Fatture e OCR
 
 - `Invoice` distinta da `Purchase`, documento conservato e associazioni che evitano doppi conteggi.
 - Importazione PDF/immagini, estrazione diretta del testo quando possibile, OCR locale e parsing deterministico.
 - Dati estratti modificabili e confermati prima del salvataggio; inserimento manuale sempre disponibile.
+
+## Fasi successive e relativi criteri
 
 ### Fase 8 — Spese, dashboard e report
 
