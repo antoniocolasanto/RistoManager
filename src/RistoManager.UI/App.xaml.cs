@@ -229,7 +229,10 @@ public partial class App : System.Windows.Application
                     .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
                     .WriteTo.File(
                         Path.Combine(paths.LogDirectory, "log-.txt"),
-                        rollingInterval: RollingInterval.Day)
+                        rollingInterval: RollingInterval.Day,
+                        fileSizeLimitBytes: 10 * 1024 * 1024,
+                        rollOnFileSizeLimit: true,
+                        retainedFileCountLimit: 31)
                     .CreateLogger();
 
                 if (string.IsNullOrWhiteSpace(isolatedRoot) && !string.Equals(

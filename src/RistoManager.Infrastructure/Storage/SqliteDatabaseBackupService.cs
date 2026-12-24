@@ -12,12 +12,12 @@ namespace RistoManager.Infrastructure.Storage;
 public sealed class SqliteDatabaseBackupService(
     SqliteDatabaseOptions databaseOptions,
     DatabaseBackupSettings settings,
+    DatabaseSession session,
     IDbContextFactory<RistoManagerDbContext> contextFactory,
     ILogger<SqliteDatabaseBackupService> logger) : IDatabaseBackupService
 {
     private const string ManagedFilePrefix = "ristomanager-";
     private const string ManagedFilePattern = "ristomanager-*.db";
-    private const string MigrationHistoryTable = "__EFMigrationsHistory";
     private readonly SemaphoreSlim _operationGate = new(1, 1);
 
     private string ManagedBackupDirectory => Path.Combine(databaseOptions.Paths.DataDirectory, "Backups");
@@ -74,7 +74,8 @@ public sealed class SqliteDatabaseBackupService(
     private DatabaseBackupResult CreateBackupCore(
         DatabaseBackupKind kind,
         string? destinationFilePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool rotate = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -134,7 +135,7 @@ public sealed class SqliteDatabaseBackupService(
             finalFileWasCreated = true;
             ValidateDatabase(finalPath);
 
-            if (isManaged)
+            if (isManaged && rotate)
             {
                 EnforceRetention(finalPath);
             }
@@ -142,9 +143,8 @@ public sealed class SqliteDatabaseBackupService(
             var fileInfo = new FileInfo(finalPath);
             var result = new DatabaseBackupResult(finalPath, timestamp, fileInfo.Length, kind);
             logger.LogInformation(
-                "Backup SQLite {BackupKind} creato in {BackupPath} ({BackupSizeBytes} byte).",
+                "Backup SQLite {BackupKind} creato ({BackupSizeBytes} byte).",
                 kind,
-                finalPath,
                 result.SizeBytes);
             return result;
         }
@@ -164,7 +164,7 @@ public sealed class SqliteDatabaseBackupService(
                 DeleteDatabaseAndSidecars(finalPath);
             }
 
-            logger.LogError(exception, "Creazione backup SQLite non riuscita: {BackupPath}.", finalPath);
+            logger.LogError("Creazione backup SQLite non riuscita ({ErrorType}).", exception.GetType().Name);
             throw new DatabaseBackupException(
                 $"Non è stato possibile creare il backup in '{finalPath}'. Verificare spazio libero e permessi della destinazione.",
                 finalPath,
@@ -199,22 +199,41 @@ public sealed class SqliteDatabaseBackupService(
                 sourcePath);
         }
 
-        ValidateDatabase(sourcePath);
-        var safetyBackup = CreateBackupCore(DatabaseBackupKind.BeforeRestore, null, cancellationToken);
+        // Pin the validated snapshot. A removable source may change or disappear during restore.
+        var staging = Path.Combine(databaseOptions.Paths.DataDirectory, $".restore-{Guid.NewGuid():N}.db");
+        try
+        {
+            CopyDatabase(sourcePath, staging, SqliteOpenMode.ReadWriteCreate);
+            ValidateDatabase(staging);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var maintenance = session.BeginMaintenance(requireExclusive: true);
+            return RestoreVerifiedSnapshot(staging, sourcePath, activePath, cancellationToken);
+        }
+        catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            throw new DatabaseBackupException("Impossibile preparare una copia verificata per il ripristino.", sourcePath, error);
+        }
+        finally { DeleteDatabaseAndSidecars(staging); }
+    }
+
+    private DatabaseRestoreResult RestoreVerifiedSnapshot(string staging, string sourcePath, string activePath,
+        CancellationToken cancellationToken)
+    {
+        var safetyBackup = CreateBackupCore(DatabaseBackupKind.BeforeRestore, null, cancellationToken, rotate: false);
         var activeDatabaseMayHaveChanged = false;
 
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             activeDatabaseMayHaveChanged = true;
-            RestoreDatabaseToActive(sourcePath);
+            RestoreDatabaseToActive(staging);
             ApplyPendingMigrations(cancellationToken);
             ValidateDatabase(activePath);
+            EnforceRetention(safetyBackup.FilePath, sourcePath);
 
             logger.LogInformation(
-                "Database ripristinato da {BackupPath}; copia di sicurezza precedente: {SafetyBackupPath}.",
-                sourcePath,
-                safetyBackup.FilePath);
+                "Database ripristinato. Copia di sicurezza: {SafetyBackupName}.",
+                Path.GetFileName(safetyBackup.FilePath));
 
             return new DatabaseRestoreResult(sourcePath, safetyBackup.FilePath, DateTimeOffset.UtcNow);
         }
@@ -264,7 +283,7 @@ public sealed class SqliteDatabaseBackupService(
             return;
         }
 
-        CreateBackupCore(DatabaseBackupKind.BeforeMigration, null, cancellationToken);
+        CreateBackupCore(DatabaseBackupKind.BeforeMigration, null, cancellationToken, rotate: false);
         context.Database.Migrate();
     }
 
@@ -282,7 +301,7 @@ public sealed class SqliteDatabaseBackupService(
                      ManagedBackupDirectory,
                      ManagedFilePattern,
                      SearchOption.TopDirectoryOnly)
-                 .OrderByDescending(File.GetLastWriteTimeUtc))
+                 .Where(IsManagedCopy).OrderByDescending(File.GetLastWriteTimeUtc))
         {
             var fileName = Path.GetFileName(backupPath);
             if (!fileName.Contains("-automatic-", StringComparison.OrdinalIgnoreCase)
@@ -314,7 +333,18 @@ public sealed class SqliteDatabaseBackupService(
         return false;
     }
 
-    private void EnforceRetention(string currentBackupPath)
+    private static bool IsManagedCopy(string path)
+    {
+        var parts = Path.GetFileNameWithoutExtension(path).Split('-');
+        return parts.Length == 5 && parts[0] == "ristomanager"
+            && DateTime.TryParseExact(parts[1] + parts[2], "yyyyMMddHHmmssfff'Z'",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+            && parts[3] is "manual" or "automatic" or "beforemigration" or "beforerestore"
+            && Guid.TryParseExact(parts[4], "N", out _)
+            && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+    }
+
+    private void EnforceRetention(string currentBackupPath, string? restoreSource = null)
     {
         try
         {
@@ -322,7 +352,10 @@ public sealed class SqliteDatabaseBackupService(
                     ManagedBackupDirectory,
                     ManagedFilePattern,
                     SearchOption.TopDirectoryOnly)
-                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .Where(IsManagedCopy)
+                .OrderByDescending(p => string.Equals(p, currentBackupPath, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(p => string.Equals(p, restoreSource, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(File.GetLastWriteTimeUtc)
                 .ToArray();
 
             foreach (var oldBackup in backups.Skip(settings.RetentionCount))
@@ -359,6 +392,7 @@ public sealed class SqliteDatabaseBackupService(
         {
             using var connection = CreateConnection(path, SqliteOpenMode.ReadOnly);
             connection.Open();
+            ExecutePragma(connection, "PRAGMA trusted_schema = OFF;");
 
             using (var integrityCommand = connection.CreateCommand())
             {
@@ -395,15 +429,8 @@ public sealed class SqliteDatabaseBackupService(
                 }
             }
 
-            var appliedMigrations = ReadAppliedMigrationIds(connection, path);
             using var context = contextFactory.CreateDbContext();
-            var knownMigrations = context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
-            if (appliedMigrations.Any(migration => !knownMigrations.Contains(migration)))
-            {
-                throw new DatabaseBackupException(
-                    "Il file è integro ma non è una copia compatibile di RistoManager o proviene da una versione più recente.",
-                    path);
-            }
+            DatabaseSchemaGuard.Validate(context, connection, path);
         }
         catch (DatabaseBackupException)
         {
@@ -416,31 +443,6 @@ public sealed class SqliteDatabaseBackupService(
                 path,
                 exception);
         }
-    }
-
-    private static HashSet<string> ReadAppliedMigrationIds(SqliteConnection connection, string path)
-    {
-        using var tableCommand = connection.CreateCommand();
-        tableCommand.CommandText =
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $tableName;";
-        tableCommand.Parameters.AddWithValue("$tableName", MigrationHistoryTable);
-        if (Convert.ToInt32(tableCommand.ExecuteScalar(), CultureInfo.InvariantCulture) != 1)
-        {
-            throw new DatabaseBackupException(
-                "Il file SQLite non contiene la cronologia delle migrations di RistoManager.",
-                path);
-        }
-
-        using var migrationsCommand = connection.CreateCommand();
-        migrationsCommand.CommandText = $"SELECT MigrationId FROM \"{MigrationHistoryTable}\";";
-        using var reader = migrationsCommand.ExecuteReader();
-        var appliedMigrations = new HashSet<string>(StringComparer.Ordinal);
-        while (reader.Read())
-        {
-            appliedMigrations.Add(reader.GetString(0));
-        }
-
-        return appliedMigrations;
     }
 
     private void CopyDatabase(string sourcePath, string destinationPath, SqliteOpenMode destinationMode)

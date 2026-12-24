@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le fasi fino alla 8 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 78 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le fasi fino alla Fase 9 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 89 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -47,7 +47,7 @@ I datastore restituiscono entità detached e usano `AsNoTracking` nelle letture.
 
 Il prezzo per unità base è derivato da `PurchaseItem.LineTotal` e dalla quantità acquistata convertita nella famiglia base (grammi, millilitri o pezzi). Non esiste una tabella `IngredientPriceHistory`. Le variazioni percentuali sono derivate dal prezzo dell'acquisto precedente e non vengono persistite.
 
-Le query filtrano nel database per ingrediente e data, quindi materializzano le sole righe candidate. La selezione dell'acquisto più recente e i tie-break cronologici sono ordinati in C#. Questa scelta evita le traduzioni non supportate dal provider SQLite di `ORDER BY DateTimeOffset`; la query economica non ordina `decimal` in SQLite. L'uso di tutta la cronologia candidata per gli ingredienti di una ricetta è corretto ma va profilato su dataset grandi nella Fase 10.
+Le query filtrano nel database per ingrediente e data, quindi materializzano le sole righe candidate. La selezione dell'acquisto più recente e i tie-break cronologici sono ordinati in C#. Questa scelta evita le traduzioni non supportate dal provider SQLite di `ORDER BY DateTimeOffset`; la query economica non ordina `decimal` in SQLite. Per ricette e report, `LatestPurchaseRows` opera nella stessa transazione di lettura dei chiamanti. Fino a 100 ingredienti cerca l’ultima data per ID con ordinamento decrescente. Oltre tale soglia usa il massimo per gruppo per evitare troppe ricerche separate. La soglia è una scelta implementativa. A parità di data prevalgono ora di creazione, ora di registrazione, numero riga e ID acquisto. Lo storico conserva tutti gli eventi e la UI sostituisce l’elenco in una sola notifica.
 
 ## Ricette e calcolo
 
@@ -143,10 +143,20 @@ Il servizio della Fase 3 usa l'Online Backup API compatibile con WAL, verifica i
 
 La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataUsers` solo su `Data` e `Logs`; l'installer dovrà eseguire `scripts/Set-RistoManagerDataAccess.ps1` da processo elevato passando gli account autorizzati. L'app non deve modificare ACL né richiedere elevazione a ogni avvio. Installer, pubblicazione self-contained, aggiornamenti, verifica ACL con account non amministratore e prova di disinstallazione sono ancora da completare.
 
+### Controlli della Fase 10
+
+All’avvio di un archivio esistente e nella verifica delle copie, `DatabaseSchemaGuard` confronta la cronologia con un prefisso non vuoto delle migrations note. Usa il modello EF della versione dichiarata per verificare tabelle e colonne. Viste e trigger sono rifiutati perché lo schema attuale non li prevede. Rivalutare questa regola prima di introdurli. Le connessioni EF e di verifica disabilitano [trusted_schema](https://sqlite.org/pragma.html#pragma_trusted_schema). I controlli strutturali non provano l’autenticità di un file.
+
+Il ripristino usa la [SQLite Backup API](https://sqlite.org/backup.html) per consolidare una copia temporanea locale e validarla prima di intervenire sul database corrente. La rotazione riconosce solo nomi gestiti con data, tipo e GUID ed esclude i reparse point. Durante il ripristino viene rinviata fino alla verifica finale e dà precedenza alla copia di sicurezza e all’originale selezionato. Il nome del file non equivale a una prova di provenienza. In caso di mancato recupero conservare la copia di sicurezza indicata dall’app.
+
+`DatabaseSession` coordina le istanze aggiornate tramite handle Windows su due file accanto al database. Il file `.maintenance` serializza avvio e fase critica del ripristino. Il file `.sessions` è aperto in lettura condivisa per la durata della sessione. Un controllo esclusivo precede migrazioni pendenti e sostituzione del database. Gli handle vengono rilasciati dal sistema alla terminazione. Strumenti esterni e vecchie versioni non partecipano a questo protocollo. La UI impedisce operazioni concorrenti durante il ripristino e si chiude al successo.
+
+CSV pubblicato da un file temporaneo nella cartella di destinazione senza sovrascrittura. I log ruotano su base giornaliera o intorno a 10 MiB, con limite di 31 file. Gli errori ordinari di menu, spese, report e backup manuali registrano il tipo di errore. Percorsi tecnici possono rimanere nella diagnostica di avvio, manutenzione e recupero critico. Proteggere log, database, CSV e copie anche fuori dal PC.
+
 ## Verifiche e limiti attuali
 
 - I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
 - I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
 - La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
-- Restano le verifiche di consolidamento e la distribuzione.
-- Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.
+- Restano le verifiche sulle macchine di destinazione e la distribuzione.
+- La prova di carico e il recupero del WAL dopo la terminazione di un processo sono descritti in PROJECT_STATUS.md. Restano prove di lunga durata ed ACL su installazione pulita.

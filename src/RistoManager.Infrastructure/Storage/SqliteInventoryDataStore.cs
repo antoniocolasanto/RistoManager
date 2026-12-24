@@ -163,15 +163,9 @@ public sealed class SqliteInventoryDataStore(IDbContextFactory<RistoManagerDbCon
                     row.Item.PackageContentUnit,
                     row.Item.PricePerPackage,
                     row.Item.LineTotal))
-                .ToArray()
-                // EF Core SQLite cannot order DateTimeOffset in SQL. Order the already-filtered rows with .NET semantics.
-                .OrderByDescending(row => row.PurchaseDate)
-                .ThenByDescending(row => row.PurchaseCreatedAtUtc)
-                .ThenByDescending(row => row.RecordedAtUtc)
-                .ThenByDescending(row => row.LineNumber)
                 .ToArray();
 
-            return rows.Select(ToPriceHistoryEntry).ToArray();
+            return OrderHistory(rows, cancellationToken);
         }, cancellationToken);
 
     public Task<IReadOnlyList<PurchaseHistoryEntry>> GetIngredientPriceHistoryAsync(
@@ -198,15 +192,26 @@ public sealed class SqliteInventoryDataStore(IDbContextFactory<RistoManagerDbCon
                             item.PackageContentUnit,
                             item.PricePerPackage,
                             item.LineTotal))
-                .ToArray()
-                .OrderByDescending(row => row.PurchaseDate)
-                .ThenByDescending(row => row.PurchaseCreatedAtUtc)
-                .ThenByDescending(row => row.RecordedAtUtc)
-                .ThenByDescending(row => row.LineNumber)
                 .ToArray();
 
-            return rows.Select(ToPriceHistoryEntry).ToArray();
+            return OrderHistory(rows, cancellationToken);
         }, cancellationToken);
+
+    private static PurchaseHistoryEntry[] OrderHistory(RawPurchaseHistoryEntry[] rows, CancellationToken token)
+    {
+        // SQLite cannot order DateTimeOffset. Sort the existing buffer without allocating four key arrays.
+        token.ThrowIfCancellationRequested();
+        Array.Sort(rows, static (a, b) =>
+        {
+            var comparison = b.PurchaseDate.CompareTo(a.PurchaseDate);
+            if (comparison == 0) comparison = b.PurchaseCreatedAtUtc.CompareTo(a.PurchaseCreatedAtUtc);
+            if (comparison == 0) comparison = b.RecordedAtUtc.CompareTo(a.RecordedAtUtc);
+            if (comparison == 0) comparison = b.LineNumber.CompareTo(a.LineNumber);
+            return comparison != 0 ? comparison : b.PurchaseId.CompareTo(a.PurchaseId);
+        });
+        token.ThrowIfCancellationRequested();
+        return Array.ConvertAll(rows, ToPriceHistoryEntry);
+    }
 
     private static PurchaseHistoryEntry ToPriceHistoryEntry(RawPurchaseHistoryEntry row)
     {

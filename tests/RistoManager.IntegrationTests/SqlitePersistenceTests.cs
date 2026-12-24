@@ -59,6 +59,7 @@ public sealed class SqlitePersistenceTests
 
         Assert.Equal("wal", ReadTextPragma(context, "journal_mode"));
         Assert.Equal(1, ReadIntegerPragma(context, "foreign_keys"));
+        Assert.Equal(0, ReadIntegerPragma(context, "trusted_schema"));
         Assert.Equal(7_000, ReadIntegerPragma(context, "busy_timeout"));
         Assert.Equal(2, ReadIntegerPragma(context, "synchronous"));
 

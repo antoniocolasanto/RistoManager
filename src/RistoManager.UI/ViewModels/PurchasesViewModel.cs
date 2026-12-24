@@ -13,8 +13,9 @@ public partial class PurchasesViewModel(InventoryManagementService management) :
     public ObservableCollection<Supplier> Suppliers { get; } = [];
     public ObservableCollection<Ingredient> Ingredients { get; } = [];
     public ObservableCollection<PurchaseLineForm> Lines { get; } = [];
-    public ObservableCollection<PurchaseHistoryEntry> History { get; } = [];
-    public ObservableCollection<PurchaseHistoryEntry> SelectedPriceHistory { get; } = [];
+    [ObservableProperty] private IReadOnlyList<PurchaseHistoryEntry> _history = [];
+    [ObservableProperty] private IReadOnlyList<PurchaseHistoryEntry> _selectedPriceHistory = [];
+    private int _refreshRequest;
     public IReadOnlyList<MeasurementUnitOption> UnitOptions => MeasurementUnits.All;
 
     [ObservableProperty] private Supplier? _selectedSupplier;
@@ -178,21 +179,18 @@ public partial class PurchasesViewModel(InventoryManagementService management) :
     [RelayCommand]
     private async Task RefreshHistoryAsync()
     {
+        var request = ++_refreshRequest;
         try
         {
             var entries = await management.GetPurchaseHistoryAsync(
                 SearchText,
                 FromDate is null ? null : DateOnly.FromDateTime(FromDate.Value),
                 ToDate is null ? null : DateOnly.FromDateTime(ToDate.Value));
-            History.Clear();
-            foreach (var entry in entries)
-            {
-                History.Add(entry);
-            }
+            if (request == _refreshRequest) History = entries;
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Lettura dello storico non riuscita: {UserMessage(exception)}";
+            if (request == _refreshRequest) StatusMessage = $"Lettura dello storico non riuscita: {UserMessage(exception)}";
         }
     }
 
@@ -200,7 +198,7 @@ public partial class PurchasesViewModel(InventoryManagementService management) :
     private async Task LoadPriceHistoryAsync()
     {
         var request = ++_historyRequest;
-        SelectedPriceHistory.Clear();
+        SelectedPriceHistory = [];
         if (PriceHistoryIngredient is null)
         {
             return;
@@ -210,14 +208,11 @@ public partial class PurchasesViewModel(InventoryManagementService management) :
         {
             var entries = await management.GetIngredientPriceHistoryAsync(PriceHistoryIngredient.Id);
             if (request != _historyRequest) return;
-            foreach (var entry in entries)
-            {
-                SelectedPriceHistory.Add(entry);
-            }
+            SelectedPriceHistory = entries;
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Lettura prezzi non riuscita: {UserMessage(exception)}";
+            if (request == _historyRequest) StatusMessage = $"Lettura prezzi non riuscita: {UserMessage(exception)}";
         }
     }
 }

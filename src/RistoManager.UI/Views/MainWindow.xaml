@@ -57,7 +57,7 @@
             </Grid>
         </Border>
 
-        <TabControl Background="Transparent" BorderThickness="0">
+        <TabControl Background="Transparent" BorderThickness="0" IsEnabled="{Binding CanNavigate}" AutomationProperties.Name="Sezioni del gestionale">
             <TabItem Header="Dashboard e report" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Reports}">
                 <local:ReportsView/>
             </TabItem>
@@ -188,12 +188,12 @@
                             <TabItem Header="Storico acquisti">
                                 <DockPanel>
                                     <WrapPanel DockPanel.Dock="Top" Margin="0,2">
-                                        <TextBox Width="150" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cerca ingrediente, fornitore o documento"/>
-                                        <DatePicker Width="120" SelectedDate="{Binding FromDate}" ToolTip="Dal"/>
-                                        <DatePicker Width="120" SelectedDate="{Binding ToDate}" ToolTip="Al"/>
+                                        <TextBox Width="150" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Cerca ingrediente, fornitore o documento" ToolTip="Cerca ingrediente, fornitore o documento"/>
+                                        <DatePicker Width="120" SelectedDate="{Binding FromDate}" AutomationProperties.Name="Acquisti dal" ToolTip="Dal"/>
+                                        <DatePicker Width="120" SelectedDate="{Binding ToDate}" AutomationProperties.Name="Acquisti al" ToolTip="Al"/>
                                         <Button Content="Aggiorna" Command="{Binding RefreshHistoryCommand}"/>
                                     </WrapPanel>
-                                    <DataGrid ItemsSource="{Binding History}">
+                                    <DataGrid ItemsSource="{Binding History}" AutomationProperties.Name="Storico acquisti">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Data" Binding="{Binding PurchaseDate}" Width="90"/>
                                             <DataGridTextColumn Header="Ingrediente" Binding="{Binding IngredientNameAtPurchase}" Width="*"/>

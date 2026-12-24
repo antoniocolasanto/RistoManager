@@ -36,6 +36,7 @@ public sealed class SqliteConnectionInterceptor : DbConnectionInterceptor
 
     private void ConfigureConnection(DbConnection connection)
     {
+        ExecutePragma(connection, "PRAGMA trusted_schema = OFF;");
         ExecutePragma(connection, "PRAGMA synchronous = FULL;");
         ExecutePragma(connection, $"PRAGMA busy_timeout = {_options.BusyTimeoutSeconds * 1_000};");
     }

@@ -18,6 +18,7 @@ public static class DependencyInjection
 
         services.AddSingleton(options);
         services.AddSingleton(backups);
+        services.AddSingleton<DatabaseSession>();
         services.AddSingleton(new SqliteConnectionInterceptor(options));
         services.AddDbContextFactory<RistoManagerDbContext>((serviceProvider, optionsBuilder) =>
             SqliteDatabaseConfiguration.Configure(

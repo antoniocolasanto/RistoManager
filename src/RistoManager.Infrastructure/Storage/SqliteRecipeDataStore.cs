@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RistoManager.Application.Management;
 using RistoManager.Core.Domain;
-using RistoManager.Core.Units;
+using Microsoft.Data.Sqlite;
 
 namespace RistoManager.Infrastructure.Storage;
 
@@ -47,41 +47,12 @@ public sealed class SqliteRecipeDataStore(IDbContextFactory<RistoManagerDbContex
                 return new Dictionary<Guid, decimal>();
             }
 
-            var rows = (from item in context.PurchaseItems.AsNoTracking()
-                        join purchase in context.Purchases.AsNoTracking() on item.PurchaseId equals purchase.Id
-                        where ingredientIds.Contains(item.IngredientId) && purchase.PurchaseDate <= costDate
-                        select new
-                        {
-                            item.IngredientId,
-                            purchase.PurchaseDate,
-                            purchase.CreatedAtUtc,
-                            item.RecordedAtUtc,
-                            item.LineNumber,
-                            item.PackageCount,
-                            item.PackageContentQuantity,
-                            item.PackageContentUnit,
-                            item.LineTotal
-                        }).ToArray()
-                // EF Core SQLite rejects SQL ORDER BY over DateTimeOffset; date and price calculation stay exact.
-                .OrderByDescending(row => row.PurchaseDate)
-                .ThenByDescending(row => row.CreatedAtUtc)
-                .ThenByDescending(row => row.RecordedAtUtc)
-                .ThenByDescending(row => row.LineNumber)
-                .ToArray();
-
-            var prices = new Dictionary<Guid, decimal>();
-            foreach (var row in rows)
-            {
-                if (!prices.ContainsKey(row.IngredientId))
-                {
-                    var purchasedBaseQuantity = MeasurementUnitConverter.ToFamilyBase(
-                        row.PackageCount * row.PackageContentQuantity,
-                        row.PackageContentUnit);
-                    prices.Add(row.IngredientId, row.LineTotal / purchasedBaseQuantity);
-                }
-            }
-
-            return prices;
+            context.Database.OpenConnection();
+            using var snapshot = ((SqliteConnection)context.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            context.Database.UseTransaction(snapshot);
+            var latest = LatestPurchaseRows.Read(context, ingredientIds.Distinct().ToArray(), costDate, cancellationToken);
+            snapshot.Commit();
+            return latest.ToDictionary(row => row.Item.IngredientId, row => row.Item.PricePerFamilyBaseUnit);
         }, cancellationToken);
 
     public Task SaveRecipeAsync(

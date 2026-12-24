@@ -660,6 +660,36 @@ public sealed class InventoryAndRecipeTests
         Assert.Contains("36,00 €", result.Preview);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(101)]
+    public async Task ReportsPreserveSparsePriceHistoryAndRecipeOnlyIngredients(int ingredientCount)
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Fattoria"));
+        var day = new DateOnly(2026, 10, 10);
+        var rare = await inventory.SaveIngredientAsync(NewIngredient("Raro", MeasurementUnit.Gram));
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, day.AddYears(-2), rare.Id, 1, 1000, 3));
+        var recipe = await services.GetRequiredService<RecipeManagementService>().SaveVersionAsync(
+            NewRecipe("Piatto", day, 1, 5, new RecipeLineInput(rare.Id, 100, MeasurementUnit.Gram)));
+        await services.GetRequiredService<MenuService>().SaveAsync(null, "Piatto", recipe, 5);
+        var current = new List<PurchaseLineInput>();
+        for (var i = 0; i < ingredientCount; ++i)
+        {
+            var item = await inventory.SaveIngredientAsync(NewIngredient($"Prodotto {i}", MeasurementUnit.Gram));
+            await inventory.CreatePurchaseAsync(Purchase(supplier.Id, day.AddDays(-1 - i), item.Id, 1, 500, 1));
+            current.Add(new PurchaseLineInput(item.Id, 1, 1000, MeasurementUnit.Gram, 3));
+        }
+        await inventory.CreatePurchaseAsync(new PurchaseInput(supplier.Id, day, null, null, current));
+        var report = await services.GetRequiredService<ReportService>().LoadAsync(day, day);
+        Assert.Equal(ingredientCount, report.ComparableCount);
+        Assert.Equal(ingredientCount, report.Purchases.Count);
+        Assert.All(report.Changes, change => Assert.Equal(50m, change.Percent));
+        Assert.Equal(0.30m, Assert.Single(report.Dishes).Cost);
+    }
+
     private static IngredientInput NewIngredient(
         string name,
         MeasurementUnit unit,

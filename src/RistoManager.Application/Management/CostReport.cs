@@ -65,7 +65,7 @@ public sealed class ReportService(IReportStore store)
     {
         var all = data.Observations.Where(p => p.Date <= to).OrderByDescending(p => p.Date)
             .ThenByDescending(p => p.Created).ThenByDescending(p => p.Item.RecordedAtUtc)
-            .ThenByDescending(p => p.Item.LineNumber).ToArray();
+            .ThenByDescending(p => p.Item.LineNumber).ThenByDescending(p => p.Item.PurchaseId).ToArray();
         var purchases = all.Where(p => p.Date >= from).ToArray();
         var expenses = data.Expenses.Where(e => !e.IsVoided && e.Date >= from && e.Date <= to).ToArray();
         var categories = expenses.GroupBy(e => e.Category, StringComparer.OrdinalIgnoreCase)

@@ -15,6 +15,8 @@ public sealed class DatabaseInitializationException : Exception
         ExtendedCode = (cause as Microsoft.Data.Sqlite.SqliteException)?.SqliteExtendedErrorCode;
         Guidance = cause switch
         {
+            _ when innerException is DatabaseBackupException && stage == "accesso esclusivo per aggiornamento"
+                => innerException.Message,
             Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 14 } when Directory.Exists(AffectedPath)
                 => "Il percorso del file è occupato da una cartella. Verificare il percorso configurato.",
             IOException { HResult: unchecked((int)0x80070020) }

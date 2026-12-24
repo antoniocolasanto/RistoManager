@@ -299,6 +299,113 @@ public sealed class SqliteDatabaseBackupTests
         }
     }
 
+    [Fact]
+    public async Task RestoreOldestCopyAtRetentionLimitKeepsSourceSafetyCopyAndUnmanagedFiles()
+    {
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options, new DatabaseBackupSettings(true, 24, 2));
+        await InitializeAsync(services);
+        var service = services.GetRequiredService<IDatabaseBackupService>();
+        CreateProbeRow(services, "original");
+        var oldest = await service.CreateManualBackupAsync();
+        var directory = Path.GetDirectoryName(oldest.FilePath)!;
+        var userFile = Path.Combine(directory, "ristomanager-manual-personale.db");
+        File.WriteAllText(userFile, "Da conservare");
+        File.SetLastWriteTimeUtc(userFile, DateTime.UtcNow.AddDays(-10));
+        UpdateProbeRow(services, "recent");
+        await service.CreateManualBackupAsync();
+        var result = await service.RestoreBackupAsync(oldest.FilePath);
+        Assert.Equal("original", ReadProbeRow(store.Options.DatabasePath));
+        Assert.Equal("original", ReadProbeRow(oldest.FilePath));
+        Assert.Equal("recent", ReadProbeRow(result.SafetyBackupPath));
+        Assert.Equal("Da conservare", File.ReadAllText(userFile));
+        Assert.Empty(Directory.GetFiles(store.Options.Paths.DataDirectory, ".restore-*"));
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM __EFMigrationsHistory")]
+    [InlineData("DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%Phase5%'")]
+    [InlineData("DROP TABLE Expenses")]
+    [InlineData("ALTER TABLE Expenses RENAME COLUMN Amount TO WrongName")]
+    [InlineData("CREATE VIEW Unexpected AS SELECT 1")]
+    public async Task RestoreRejectsInconsistentButReadableSnapshotsBeforeChangingActiveStore(string change)
+    {
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options);
+        await InitializeAsync(services);
+        CreateProbeRow(services, "initial");
+        var service = services.GetRequiredService<IDatabaseBackupService>();
+        var path = Path.Combine(store.RootDirectory, "external.db");
+        await service.CreateManualBackupAsync(path);
+        UpdateProbeRow(services, "current");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+               { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = change;
+            command.ExecuteNonQuery();
+        }
+        await Assert.ThrowsAsync<DatabaseBackupException>(() => service.RestoreBackupAsync(path));
+        Assert.Equal("current", ReadProbeRow(store.Options.DatabasePath));
+        Assert.Empty(GetManagedBackups(store.Options));
+        Assert.Empty(Directory.GetFiles(store.Options.Paths.DataDirectory, ".restore-*"));
+    }
+
+    [Fact]
+    public async Task RestoreRequiresOtherInstancesToCloseAndReleasesTheGateAfterFailure()
+    {
+        using var store = new TemporaryStore();
+        using var first = CreateServices(store.Options);
+        await InitializeAsync(first);
+        CreateProbeRow(first, "saved");
+        var backups = first.GetRequiredService<IDatabaseBackupService>();
+        var backup = await backups.CreateManualBackupAsync();
+        UpdateProbeRow(first, "working");
+        using (var second = CreateServices(store.Options))
+        {
+            await InitializeAsync(second);
+            var error = await Assert.ThrowsAsync<DatabaseBackupException>(() => backups.RestoreBackupAsync(backup.FilePath));
+            Assert.Contains("altre istanze", error.Message);
+            Assert.Equal("working", ReadProbeRow(store.Options.DatabasePath));
+        }
+        await backups.RestoreBackupAsync(backup.FilePath);
+        Assert.Equal("saved", ReadProbeRow(store.Options.DatabasePath));
+    }
+
+    [Fact]
+    public async Task StartupRefusesIncompleteSchemaWithoutApplyingChanges()
+    {
+        using var store = new TemporaryStore();
+        using var services = CreateServices(store.Options);
+        await InitializeAsync(services);
+        CreateProbeRow(services, "preserved");
+        using var db = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
+        db.Database.ExecuteSqlRaw("DROP TABLE Expenses");
+        var error = await Assert.ThrowsAsync<DatabaseInitializationException>(() => InitializeAsync(services));
+        Assert.Equal("verifica dello schema", error.Stage);
+        Assert.Contains("incompleto", error.Guidance);
+        Assert.Equal("preserved", ReadProbeRow(store.Options.DatabasePath));
+        Assert.Empty(GetManagedBackups(store.Options));
+    }
+
+    [Fact]
+    public async Task MigrationWaitsForExclusiveAccessAndCanBeRetried()
+    {
+        using var store = new TemporaryStore();
+        using var next = CreateServices(store.Options);
+        using (var previous = CreateServices(store.Options))
+        {
+            await InitializeAsync(previous);
+            await DowngradeToPersistenceFoundationAsync(previous);
+            var failure = await Assert.ThrowsAsync<DatabaseInitializationException>(() => InitializeAsync(next));
+            Assert.Contains("altre istanze", failure.Guidance);
+            Assert.Empty(GetManagedBackups(store.Options));
+        }
+        await InitializeAsync(next);
+        Assert.Single(GetManagedBackups(store.Options));
+    }
+
     private static ServiceProvider CreateServices(
         SqliteDatabaseOptions options,
         DatabaseBackupSettings? backupSettings = null,

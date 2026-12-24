@@ -1,6 +1,6 @@
 # Roadmap
 
-Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le fasi fino alla 8 sono consolidate.
+Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le fasi fino alla Fase 9 sono consolidate.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
@@ -14,8 +14,8 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 | 7 | Fatture, documenti e OCR locale | Consolidata. Prove su documenti sintetici e database isolati. |
 | 7.1 | Acquisti assistiti da fattura | Consolidata. Verificati WPF, storico, annullamento, concorrenza e atomicità con dati sintetici. |
 | 8 | Spese, dashboard e report | Consolidata in `e7b1390` dopo collaudo SQLite isolato e WPF. |
-| 9 | Assistente Ollama locale opzionale | Implementata localmente. Provata in WPF con e senza Ollama. |
-| 10 | Consolidamento, sicurezza, prestazioni e test | Pianificata; prove di carico, recovery forzato e revisione finale ancora aperti. |
+| 9 | Assistente Ollama locale opzionale | Consolidata in `6e9c5d2` dopo prove WPF con e senza Ollama. |
+| 10 | Consolidamento, sicurezza, prestazioni e test | Implementata e verificata in ambiente isolato. Restano le verifiche sul PC di destinazione. |
 | 11 | Installer, aggiornamenti e distribuzione | Pianificata; installer, pubblicazione self-contained, prova su macchina pulita e verifica ACL ancora aperti. |
 
 ## Fase 4 — criteri e risultato
@@ -44,7 +44,7 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 - Script ACL aggiornato e analizzato sintatticamente senza eseguirlo. Prova con account standard prevista in macchina virtuale in Fase 11.
 
 - Build completa: 8 progetti, 0 avvisi e 0 errori.
-- Suite: 50 test d'integrazione e 28 test unitari superati.
+- Suite: 61 test d'integrazione e 28 test unitari superati.
 - WPF: avvio visibile riuscito con `RistoManager__Database__RootDirectory` diretto a uno store SQLite temporaneo; inserimento di dati di prova e controlli dei risultati descritti in PROJECT_STATUS.md.
 - La verifica sul percorso predefinito aveva mostrato SQLite Error 14 e non è stata ripetuta sul database ProgramData durante questa sessione.
 - L'ACL osservata su ProgramData concede `Write` a `BUILTIN\Users`, difformemente dalla policy approvata. Correggere tramite provisioning installer, non all'avvio dell'app.
@@ -85,7 +85,8 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 
 - Test su migrazioni, backup/ripristino, dati storici, concorrenza e input limite.
 - Revisione di sicurezza, privacy locale, logging, prestazioni, accessibilità e recupero guasti.
-- Documentazione coerente con verifiche reali e nessun indicatore inventato.
+- Provati recupero dopo interruzione di un processo, 100 scritture concorrenti distribuite su quattro operatori, 20.000 righe di storico, backup a rotazione, schema incompleto e seconda istanza. Verificati focus tra i campi data e disabilitazione della navigazione durante il ripristino.
+- Le misure e i limiti delle prove locali sono in PROJECT_STATUS.md. Rimangono prove prolungate, verifica con lettore di schermo, account standard e ACL su installazione pulita prima della distribuzione.
 
 ### Fase 11 — Distribuzione
 

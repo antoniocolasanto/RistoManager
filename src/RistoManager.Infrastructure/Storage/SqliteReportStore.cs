@@ -13,21 +13,6 @@ internal sealed class SqliteReportStore(IDbContextFactory<RistoManagerDbContext>
         db.Database.OpenConnection();
         using var snapshot = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
         db.Database.UseTransaction(snapshot);
-        var lines = from item in db.PurchaseItems.AsNoTracking()
-                    join purchase in db.Purchases on item.PurchaseId equals purchase.Id
-                    where purchase.PurchaseDate <= to
-                    select new { Item = item, purchase.PurchaseDate, purchase.SupplierId,
-                        purchase.CreatedAtUtc, purchase.DocumentReference };
-        // Include only the last prior purchase day per ingredient. Same-day ties are resolved in C#.
-        var prior = lines.Where(l => l.PurchaseDate < from).GroupBy(l => l.Item.IngredientId)
-            .Select(g => new { IngredientId = g.Key, Day = g.Max(p => p.PurchaseDate) });
-        var observations = (from line in lines
-                            join supplier in db.Suppliers on line.SupplierId equals supplier.Id
-                            join baseline in prior on line.Item.IngredientId equals baseline.IngredientId into previous
-                            from last in previous.DefaultIfEmpty()
-                            where line.PurchaseDate >= @from || line.PurchaseDate == last.Day
-                            select new PurchaseObservation(line.PurchaseDate, line.CreatedAtUtc, supplier.Id,
-                                supplier.Name, line.DocumentReference, line.Item)).ToArray();
         token.ThrowIfCancellationRequested();
         var expenses = db.Expenses.AsNoTracking().Where(e => !e.IsVoided && e.Date >= from && e.Date <= to)
             .OrderByDescending(e => e.Date).ThenBy(e => e.Category).ToArray();
@@ -37,6 +22,20 @@ internal sealed class SqliteReportStore(IDbContextFactory<RistoManagerDbContext>
             .Where(v => active.Contains(v.RecipeId) && v.EffectiveFrom <= to &&
                 !db.RecipeVersions.Any(next => next.RecipeId == v.RecipeId && next.EffectiveFrom <= to &&
                      next.VersionNumber > v.VersionNumber)).ToArray();
+        token.ThrowIfCancellationRequested();
+        var lines = from purchase in db.Purchases.AsNoTracking()
+                    join item in db.PurchaseItems on purchase.Id equals item.PurchaseId
+                    join supplier in db.Suppliers on purchase.SupplierId equals supplier.Id
+                    select new { purchase.PurchaseDate, purchase.CreatedAtUtc, purchase.DocumentReference,
+                        purchase.SupplierId, supplier.Name, Item = item };
+        var observations = lines.Where(l => l.PurchaseDate >= from && l.PurchaseDate <= to)
+            .Select(l => new PurchaseObservation(l.PurchaseDate, l.CreatedAtUtc, l.SupplierId,
+                l.Name, l.DocumentReference, l.Item)).ToList();
+        // Only ingredients in the report or in active recipes need an earlier price.
+        var required = observations.Select(p => p.Item.IngredientId)
+            .Concat(versions.SelectMany(v => v.Lines).Select(l => l.IngredientId)).Distinct().ToArray();
+        if (from > DateOnly.MinValue)
+            observations.AddRange(LatestPurchaseRows.Read(db, required, from.AddDays(-1), token));
         snapshot.Commit();
         return new ReportData(observations, expenses, menu, versions);
     }, token);
@@ -45,8 +44,25 @@ internal sealed class SqliteReportStore(IDbContextFactory<RistoManagerDbContext>
     {
         if (!string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Salvare il report con estensione .csv.");
-        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        await using var writer = new StreamWriter(file, new UTF8Encoding(true));
-        await writer.WriteAsync(csv.AsMemory(), token);
+        var target = Path.GetFullPath(path);
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, $".report-{Guid.NewGuid():N}.tmp");
+        token.ThrowIfCancellationRequested();
+        var created = false;
+        try
+        {
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                await using var writer = new StreamWriter(file, new UTF8Encoding(true));
+                await writer.WriteAsync(csv.AsMemory(), token);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, target, overwrite: false);
+            created = false;
+        }
+        finally
+        {
+            if (created) File.Delete(temporary);
+        }
     }
 }

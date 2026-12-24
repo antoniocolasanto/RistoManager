@@ -5,9 +5,9 @@
     Foreground="#1F3349">
     <StackPanel Orientation="Horizontal">
         <TextBlock Text="Dal" VerticalAlignment="Center"/>
-        <TextBox Width="102" Margin="8,4,14,4" Text="{Binding From, UpdateSourceTrigger=PropertyChanged}"/>
+        <TextBox AutomationProperties.Name="Data iniziale, giorno mese anno" Width="102" Margin="8,4,14,4" Text="{Binding From, UpdateSourceTrigger=PropertyChanged}"/>
         <TextBlock Text="Al" VerticalAlignment="Center"/>
-        <TextBox Width="102" Margin="8,4,14,4" Text="{Binding To, UpdateSourceTrigger=PropertyChanged}"/>
+        <TextBox AutomationProperties.Name="Data finale, giorno mese anno" Width="102" Margin="8,4,14,4" Text="{Binding To, UpdateSourceTrigger=PropertyChanged}"/>
         <Button Content="Aggiorna" Command="{Binding LoadCommand}" Background="#164C67" Foreground="White"/>
         <Button Content="Da inizio anno" Command="{Binding YearCommand}"/>
     </StackPanel>

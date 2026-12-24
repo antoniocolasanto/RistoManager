@@ -212,7 +212,7 @@ public partial class MenuViewModel(MenuService service, RecipeManagementService 
         try { await action(); }
         catch (Exception error)
         {
-            logger.LogWarning(error, "Operazione menu non riuscita");
+            logger.LogWarning("Operazione menu non riuscita ({ErrorType})", error.GetType().Name);
             Status = error is ArgumentException or InvalidOperationException ? UserMessage(error)
                 : "Operazione non riuscita. Ricaricare il menu e controllare il registro.";
         }

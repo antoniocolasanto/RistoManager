@@ -12,6 +12,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closing += (_, e) =>
+        {
+            if (DataContext is MainViewModel { Restoring: true, IsBusy: true }) e.Cancel = true;
+        };
         Closed += (_, _) => (DataContext as MainViewModel)?.Assistant.Cancel();
         Validation.AddErrorHandler(this, OnInputError);
     }
@@ -101,10 +105,11 @@ public partial class MainWindow : Window
 
         var confirmation = MessageBox.Show(
             this,
-            "Il ripristino sostituirà i dati presenti nel database. Prima verrà creata una copia di sicurezza dello stato corrente. Continuare?",
+            "Chiudi le altre istanze e salva le modifiche aperte. Il ripristino sostituirà i dati dopo una copia di sicurezza. RistoManager si chiuderà al termine. Continuare?",
             "Conferma ripristino",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
         if (confirmation != MessageBoxResult.Yes)
         {
             return;
@@ -115,10 +120,11 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(
                 this,
-                $"Database ripristinato. La copia dello stato precedente è conservata in:\n{restore.SafetyBackupPath}",
+                $"Database ripristinato. Riapri RistoManager per caricare i dati. Copia dello stato precedente:\n{restore.SafetyBackupPath}",
                 "Ripristino completato",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
+            Close();
         }
     }
 }

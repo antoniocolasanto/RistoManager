@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 78 test (28 unitari, 50 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 89 test (28 unitari, 61 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
 Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
@@ -25,6 +25,14 @@ Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il 
 Apri **Spese**, indica data, categoria, descrizione e importo in euro con la virgola. Puoi usare una categoria esistente o scriverne una. Collega la fattura se disponibile. Registra soltanto costi aggiuntivi, ad esempio 10 € di trasporto su un imponibile di 110 € con 100 € di merci già acquistate. **Annulla spesa** conserva la registrazione e la esclude dai calcoli.
 
 In **Dashboard e report** scegli le date e premi **Aggiorna**. Il periodo iniziale va dal primo giorno del mese a oggi. Le schede mostrano riepilogo mensile, categorie, variazioni, confronto per fornitore, menu, acquisti e spese. **Esporta report CSV** salva tutte le sezioni in un nuovo file UTF-8 per Excel. Il trattino indica un dato non determinabile. Il margine riguarda solo gli ingredienti.
+
+### Fase 10 · Uso sicuro dei backup
+
+Salva il lavoro aperto e chiudi le altre istanze prima di ripristinare. Dal pannello **Backup e ripristino** seleziona una copia fidata. RistoManager ne verifica struttura e integrità e salva lo stato corrente. Dopo il successo riapri l’applicazione. La cartella dati deve avere spazio per una copia temporanea del file scelto e per i backup di sicurezza.
+
+Le copie contengono anche gli allegati. Proteggi i supporti esterni e i CSV come il database. I file di coordinamento `.sessions` e `.maintenance` sono gestiti automaticamente nella cartella dati. Non è necessario cancellarli.
+
+Per ripetere la prova di carico da un ambiente di sviluppo esegui `dotnet run -c Release --file tests/Resilience.cs`. Lo strumento genera un database temporaneo da 20.000 righe e interrompe unicamente un proprio processo figlio per verificare il recupero. Dettagli e limiti in [PROJECT_STATUS](docs/PROJECT_STATUS.md).
 
 ### Fase 9 · Assistente locale
 

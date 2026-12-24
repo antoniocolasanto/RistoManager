@@ -53,6 +53,7 @@ public abstract partial class PeriodViewModel(ILogger logger) : ViewModelBase
         await RefreshAsync(from, to);
     });
 
-    protected void LogError(Exception error) => logger.LogError(error, "Operazione su spese o report non riuscita");
+    protected void LogError(Exception error) =>
+        logger.LogError("Operazione su spese o report non riuscita ({ErrorType})", error.GetType().Name);
     protected abstract Task RefreshAsync(DateOnly from, DateOnly to);
 }

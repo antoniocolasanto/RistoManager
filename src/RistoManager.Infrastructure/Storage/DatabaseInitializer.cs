@@ -12,6 +12,7 @@ public sealed class DatabaseInitializer(
     IDbContextFactory<RistoManagerDbContext> contextFactory,
     IDatabaseBackupService backupService,
     SqliteDatabaseOptions options,
+    DatabaseSession session,
     ILogger<DatabaseInitializer> logger) : IDatabaseInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken = default) =>
@@ -23,13 +24,24 @@ public sealed class DatabaseInitializer(
         try
         {
             options.Paths.EnsureDataDirectory();
+            stage = "accesso alla sessione dati";
+            using var maintenance = session.BeginMaintenance(requireExclusive: false);
             stage = "apertura del database e attivazione WAL";
             var databaseAlreadyExisted = await OpenStoreAsync(cancellationToken);
-            stage = "lettura delle migrazioni";
             using var context = contextFactory.CreateDbContext();
+            if (databaseAlreadyExisted)
+            {
+                stage = "verifica dello schema";
+                context.Database.OpenConnection();
+                DatabaseSchemaGuard.Validate(context, (SqliteConnection)context.Database.GetDbConnection(), options.DatabasePath);
+                context.Database.CloseConnection();
+            }
+            stage = "lettura delle migrazioni";
             var pendingMigrations = context.Database.GetPendingMigrations().ToArray();
             if (databaseAlreadyExisted && pendingMigrations.Length > 0)
             {
+                stage = "accesso esclusivo per aggiornamento";
+                session.RequireExclusiveAccess();
                 stage = "backup preventivo";
                 var backup = await backupService.CreateBeforeMigrationBackupAsync(cancellationToken);
 

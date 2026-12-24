@@ -3,12 +3,13 @@
 ## Verifica corrente
 
 - **Data:** 24 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `e7b1390` (Fase 8).
+- **Repository:** branch `main`, commit di base `6e9c5d2` (Fase 9).
 - **Fase 7.1** — Importazione assistita pubblicata su main.
 - **Fase 8** — Spese, dashboard e report pubblicati su main.
-- **Fase 9** — Assistente facoltativo implementato e provato localmente.
+- **Fase 9** — Assistente facoltativo pubblicato su main.
+- **Fase 10** — Consolidamento implementato e verificato su database isolati.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 50 test d'integrazione con SQLite reale e 28 test unitari superati.
+- **Test:** 61 test d'integrazione con SQLite reale e 28 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
 - **Migrations:** sono presenti la migration baseline e le cinque migrations delle Fasi 4–8. `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
@@ -130,14 +131,31 @@ Due problemi riprodotti durante le prove:
 - WPF automatizzato su database temporaneo. A servizio spento, riepilogo disponibile, messaggio di indisponibilità e dashboard funzionante. Con Ollama 0.34.0 e llama3:latest già installato, il modello ha riportato correttamente 2,40 €/kg e +14,29% per la farina sintetica. Server di prova avviato solo temporaneamente con cloud disabilitato. Nessun download di modelli, provisioning o accesso a ProgramData.
 - Il primo tentativo diretto di generazione ha restituito HTTP 500. Causa non accertata. Successivi test con richiesta minima e WPF riusciti. Avvisi CS1701 solo nello strumento esterno di automazione WPF. Restano da misurare prestazioni su PC meno potenti e qualità delle risposte su altri modelli. Le risposte sono suggerimenti da verificare.
 
+## Fase 10 — verifica del 24 dicembre 2026
+
+- Controllo NuGet con `dotnet list RistoManager.slnx package --vulnerable --include-transitive --no-restore`. Nessuna vulnerabilità nota segnalata nelle dipendenze degli otto progetti alla data del controllo. Non costituisce una certificazione.
+- Nuovi test su compatibilità dello schema, migrazioni interrotte nella cronologia, rotazione, ripristino della copia più vecchia, file personali, sessioni simultanee e cataloghi con 2 e 101 prodotti più un ingrediente storico della ricetta. Nessuna migration aggiunta. Ripetuti i controlli OCR, client Ollama simulato e corrispondenza modello EF.
+- WPF automatizzato con SQLite isolato a 1050 × 700. Provati spostamento del focus tra le date, caricamento storico, errore per copia inesistente, navigazione bloccata e ripristino via ViewModel con totale di 1.460 €. I dialoghi nativi e la chiusura dopo conferma non sono stati pilotati. CS1701 solo nel programma di prova esterno.
+- `dotnet run -c Release --file tests/Resilience.cs` genera 1.000 acquisti da 20 righe. Dopo il riscaldamento, mediana di cinque letture sul PC di sviluppo, in millisecondi.
+
+| Operazione | Prima | Dopo |
+| --- | ---: | ---: |
+| Report di 30 giorni | 84,0 | 6,9 |
+| Storico completo di 20.000 righe | 191,5 | 159,9 |
+| Prezzi alla data per 20 ingredienti | 188,7 | 1,8 |
+
+I tempi riguardano servizi e persistenza. Il confronto dei prezzi della ricetta è stato misurato subito prima di ottimizzare quel metodo. Allocazioni medie per lettura da 17,14 a 0,26 MB per i prezzi, da 27,10 a 25,90 MB per lo storico e da 1,23 a 1,38 MB per il report. Sono misure locali indicative, non obiettivi garantiti.
+
+Il test verifica anche 4 operatori con 25 inserimenti ciascuno e 8 letture concorrenti. Un processo figlio viene interrotto dopo una scrittura confermata e una seconda non confermata. Alla riapertura è presente solo la prima, integrity_check restituisce ok e il ripristino riporta il totale sintetico da 1.600 a 1.500 €. Non si simula la perdita di alimentazione fisica.
+
 ## Problemi aperti, ordinati per gravità
 
 1. **Prima dell'uso con dati reali:** l'avvio sul percorso predefinito ha avuto un errore SQLite 14 e non è stato ripetuto sul database locale. La causa non è stata determinata; non va dichiarato verificato il funzionamento su ProgramData.
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
-4. Le nuove funzioni non sono ancora state provate con un account Windows standard, sotto concorrenza prolungata o con un arresto forzato durante scritture.
+4. Restano da provare account standard, contesa di lunga durata, spazio disco esaurito, arresto durante una migrazione o un ripristino e accessibilità con lettore di schermo.
 5. Il prodotto non include ancora installer e aggiornamenti.
 
 ## Prossimo passo
 
-La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 9 resta da consolidare. La Fase 10 non è iniziata.
+La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 10 resta da consolidare. La Fase 11 non è iniziata.

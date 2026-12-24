@@ -40,6 +40,11 @@ public partial class MainViewModel : ViewModelBase
 
     public bool CanInteract => !IsBusy;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanNavigate))]
+    private bool _restoring;
+    public bool CanNavigate => !Restoring;
+
     public MainViewModel(
         IDatabaseBackupService backupService,
         DatabaseBackupSettings backupSettings,
@@ -153,13 +158,13 @@ public partial class MainViewModel : ViewModelBase
         {
             var backup = await _backupService.CreateManualBackupAsync(destinationFilePath);
             StatusMessage = $"Backup creato: {backup.FilePath}";
-            _logger.LogInformation("Backup manuale creato in {BackupPath}.", backup.FilePath);
+            _logger.LogInformation("Backup manuale completato.");
             return backup;
         }
         catch (Exception exception)
         {
             StatusMessage = $"Backup non riuscito: {exception.Message}";
-            _logger.LogError(exception, "Creazione del backup manuale non riuscita.");
+            _logger.LogError("Creazione del backup manuale non riuscita ({ErrorType}).", exception.GetBaseException().GetType().Name);
             return null;
         }
         finally
@@ -175,6 +180,15 @@ public partial class MainViewModel : ViewModelBase
             return null;
         }
 
+        if (Ingredients.IsBusy || Ingredients.ToggleArchiveCommand.IsRunning ||
+            Suppliers.SaveCommand.IsRunning || Suppliers.ToggleArchiveCommand.IsRunning ||
+            Purchases.IsBusy || Recipes.IsBusy || Recipes.ToggleArchiveCommand.IsRunning ||
+            !Menu.Ready || !Invoices.Ready || !Expenses.Ready || !Reports.Ready || !Assistant.Ready)
+        {
+            StatusMessage = "Attendi la fine delle operazioni aperte prima del ripristino.";
+            return null;
+        }
+        Restoring = true;
         IsBusy = true;
         StatusMessage = "Verifica e ripristino del backup in corso…";
 
@@ -182,16 +196,14 @@ public partial class MainViewModel : ViewModelBase
         {
             var restore = await _backupService.RestoreBackupAsync(backupFilePath);
             StatusMessage = $"Ripristino completato da: {restore.RestoredFromPath}";
-            _logger.LogInformation(
-                "Ripristino completato da {BackupPath}; copia di sicurezza: {SafetyBackupPath}.",
-                restore.RestoredFromPath,
-                restore.SafetyBackupPath);
+            _logger.LogInformation("Ripristino completato.");
             return restore;
         }
         catch (Exception exception)
         {
+            Restoring = false;
             StatusMessage = $"Ripristino non riuscito: {exception.Message}";
-            _logger.LogError(exception, "Ripristino del database non riuscito.");
+            _logger.LogError("Ripristino del database non riuscito ({ErrorType}).", exception.GetBaseException().GetType().Name);
             return null;
         }
         finally
