@@ -3,11 +3,12 @@
 ## Verifica corrente
 
 - **Data:** 24 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `2cfeda9` (Fase 7.1).
+- **Repository:** branch `main`, commit di base `e7b1390` (Fase 8).
 - **Fase 7.1** — Importazione assistita pubblicata su main.
-- **Fase 8** — Spese, dashboard e report implementati e verificati localmente.
+- **Fase 8** — Spese, dashboard e report pubblicati su main.
+- **Fase 9** — Assistente facoltativo implementato e provato localmente.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 47 test d'integrazione con SQLite reale e 28 test unitari superati.
+- **Test:** 50 test d'integrazione con SQLite reale e 28 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
 - **Migrations:** sono presenti la migration baseline e le cinque migrations delle Fasi 4–8. `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
@@ -122,14 +123,21 @@ Due problemi riprodotti durante le prove:
 - Collaudo WPF automatizzato su database temporaneo con dati sintetici. Avvio, salvataggio tramite pulsante, modifica e filtro, sei schede del report, esportazione e annullamento tramite ViewModel. Quattro acquisti per 460 € e cinque spese per 1.014,50 € hanno prodotto 1.474,50 €. Dopo l’annullamento di 14,50 € le spese attive erano 1.000 €. Dialoghi di conferma e selezione file non collaudati manualmente. Avvisi CS1701 solo nella compilazione del programma di prova esterno.
 - Il confronto menu usa il prezzo di vendita corrente. Le spese senza fattura richiedono verifica manuale contro eventuali duplicati. Nessuna prova su dati reali o ACL.
 
+## Fase 9 — verifica del 24 dicembre 2026
+
+- Tre test SQLite aggiuntivi su proiezioni senza note, variazioni, confronti per fornitore, prezzi futuri esclusi, menu, input, limiti e cancellazione. Nessuna nuova migration o dipendenza.
+- `dotnet run --file tests/LocalAssistant.cs` verifica separatamente il client HTTP con risposte simulate, incluse esclusione cloud, errori, concorrenza, limiti, cancellazione e ripresa.
+- WPF automatizzato su database temporaneo. A servizio spento, riepilogo disponibile, messaggio di indisponibilità e dashboard funzionante. Con Ollama 0.34.0 e llama3:latest già installato, il modello ha riportato correttamente 2,40 €/kg e +14,29% per la farina sintetica. Server di prova avviato solo temporaneamente con cloud disabilitato. Nessun download di modelli, provisioning o accesso a ProgramData.
+- Il primo tentativo diretto di generazione ha restituito HTTP 500. Causa non accertata. Successivi test con richiesta minima e WPF riusciti. Avvisi CS1701 solo nello strumento esterno di automazione WPF. Restano da misurare prestazioni su PC meno potenti e qualità delle risposte su altri modelli. Le risposte sono suggerimenti da verificare.
+
 ## Problemi aperti, ordinati per gravità
 
 1. **Prima dell'uso con dati reali:** l'avvio sul percorso predefinito ha avuto un errore SQLite 14 e non è stato ripetuto sul database locale. La causa non è stata determinata; non va dichiarato verificato il funzionamento su ProgramData.
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
 4. Le nuove funzioni non sono ancora state provate con un account Windows standard, sotto concorrenza prolungata o con un arresto forzato durante scritture.
-5. Il prodotto non include ancora assistente AI o installer e aggiornamenti.
+5. Il prodotto non include ancora installer e aggiornamenti.
 
 ## Prossimo passo
 
-La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta da consolidare. La Fase 9 non è iniziata.
+La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 9 resta da consolidare. La Fase 10 non è iniziata.

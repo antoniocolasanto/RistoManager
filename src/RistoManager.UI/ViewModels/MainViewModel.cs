@@ -34,6 +34,7 @@ public partial class MainViewModel : ViewModelBase
     public RecipesViewModel Recipes { get; }
     public MenuViewModel Menu { get; }
     public ReportsViewModel Reports { get; }
+    public AssistantViewModel Assistant { get; }
     public ExpensesViewModel Expenses { get; }
     public InvoicesViewModel Invoices { get; }
 
@@ -50,6 +51,7 @@ public partial class MainViewModel : ViewModelBase
         RecipesViewModel recipes,
         MenuViewModel menu,
         ReportsViewModel reports,
+        AssistantViewModel assistant,
         ExpensesViewModel expenses,
         InvoicesViewModel invoices)
     {
@@ -62,6 +64,7 @@ public partial class MainViewModel : ViewModelBase
         Recipes = recipes;
         Menu = menu;
         Reports = reports;
+        Assistant = assistant;
         Expenses = expenses;
         Invoices = invoices;
         backupStatus.StatusChanged += OnAutomaticBackupStatusChanged;

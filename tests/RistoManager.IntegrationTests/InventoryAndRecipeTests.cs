@@ -579,6 +579,87 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(0.06m, Assert.Single(report.Dishes).Cost);
     }
 
+    private sealed class OfflineAssistant : ILocalAssistant
+    {
+        public Task<IReadOnlyList<string>> ModelsAsync(CancellationToken token) => throw new NotSupportedException();
+        public Task<string> ExplainAsync(string model, AssistantBrief brief, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task AssistantPreparesFinancialFactsOfflineWithoutSendingSensitiveDetails()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var assistant = new AssistantService(services.GetRequiredService<ReportService>(), new OfflineAssistant());
+        var expenses = services.GetRequiredService<ExpenseService>();
+        var date = new DateOnly(2026, 1, 10);
+        await expenses.SaveAsync(new(date.AddDays(-1), "Utenze", "Privato", 80));
+        await expenses.SaveAsync(new(date, "Utenze", "Identificativo riservato", 100));
+        await expenses.SaveAsync(new(date.AddDays(1), "Utenze", "Futura", 999));
+        await expenses.VoidAsync(await expenses.SaveAsync(new(date, "Voce annullata", "Privato", 100)));
+        var brief = await assistant.PrepareAsync("Come sono cambiate le spese?", date, date, default);
+        Assert.Contains("Utenze: 100,00 €", brief.Preview);
+        Assert.Contains("80,00 €, 25%", brief.Preview);
+        Assert.DoesNotContain("riservato", brief.Preview);
+        Assert.DoesNotContain("Privato", brief.Preview);
+        Assert.DoesNotContain("annullata", brief.Preview);
+        Assert.DoesNotContain("999", brief.Preview);
+        Assert.Equal(2, (await expenses.ListAsync(date, date)).Count);
+    }
+
+    [Fact]
+    public async Task AssistantSelectsPricesSupplierPairsAndMenuByQuestionAndCutoff()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var assistant = new AssistantService(services.GetRequiredService<ReportService>(), new OfflineAssistant());
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var first = await inventory.SaveSupplierAsync(NewSupplier("Mulino A"));
+        var second = await inventory.SaveSupplierAsync(NewSupplier("Mulino B"));
+        var date = new DateOnly(2026, 2, 1);
+        await inventory.CreatePurchaseAsync(Purchase(first.Id, date, flour.Id, 1, 500, 1) with { DocumentReference = "Riservato" });
+        await inventory.CreatePurchaseAsync(Purchase(second.Id, date.AddDays(1), flour.Id, 1, 1000, 3));
+        await inventory.CreatePurchaseAsync(Purchase(second.Id, date.AddDays(2), flour.Id, 1, 1000, 99));
+        var recipe = await services.GetRequiredService<RecipeManagementService>().SaveVersionAsync(
+            NewRecipe("Pane", date, 2, 5, new RecipeLineInput(flour.Id, 400, MeasurementUnit.Gram)));
+        await services.GetRequiredService<MenuService>().SaveAsync(null, "Pane", recipe, 5m);
+        async Task<string> Ask(string question) =>
+            (await assistant.PrepareAsync(question, date, date.AddDays(1), default)).Preview;
+        var prices = await Ask("Quali ingredienti sono aumentati?");
+        Assert.Contains("50%", prices);
+        Assert.DoesNotContain("Mulino", prices);
+        Assert.DoesNotContain("Riservato", prices);
+        var offers = await Ask("Quali fornitori sono convenienti?");
+        Assert.Contains("Mulino A 2,00 €/kg", offers);
+        Assert.Contains("Mulino B 3,00 €/kg", offers);
+        var menu = await Ask("Piatti con food cost alto?");
+        Assert.Contains("food cost 12%", menu);
+        Assert.Contains("margine 4,40 €", menu);
+        Assert.Contains("allergeni", await Ask("Alternative alla farina?"));
+        Assert.Equal(3, (await inventory.GetPurchaseHistoryAsync()).Count);
+    }
+
+    [Fact]
+    public async Task AssistantRestrictsRangeInputAndNumberOfRowsAndHonorsCancellation()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var assistant = new AssistantService(services.GetRequiredService<ReportService>(), new OfflineAssistant());
+        var date = new DateOnly(2026, 1, 1);
+        await Assert.ThrowsAsync<ArgumentException>(() => assistant.PrepareAsync(" ", date, date, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => assistant.PrepareAsync(new string('x', 401), date, date, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => assistant.PrepareAsync("Test", date, date.AddDays(366), default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            assistant.PrepareAsync("Spese", date, date, new CancellationToken(true)));
+        for (var i = 1; i <= 8; i++)
+            await services.GetRequiredService<ExpenseService>().SaveAsync(new(date, $"Gruppo {i}", "Test", i));
+        var result = await assistant.PrepareAsync("Spese", date, date, default);
+        Assert.Equal(6, result.Facts.Count(s => s.StartsWith('•')));
+        Assert.Contains("variazione non determinabile", result.Preview);
+        Assert.Contains("36,00 €", result.Preview);
+    }
+
     private static IngredientInput NewIngredient(
         string name,
         MeasurementUnit unit,

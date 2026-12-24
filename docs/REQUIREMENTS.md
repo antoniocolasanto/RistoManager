@@ -14,7 +14,7 @@ RistoManager è un'applicazione desktop Windows professionale per ristoratori. D
 
 ## Stato al 24 dicembre 2026
 
-Le fasi fino alla 7.1 sono consolidate. Build senza avvisi e 75 test superati (28 unitari e 47 d'integrazione con SQLite temporaneo isolato). La verifica runtime WPF aggiornata è riportata in `docs/PROJECT_STATUS.md`. Sono implementati i requisiti gestionali di ingredienti, fornitori, acquisti/storico prezzi, unità, versioni ricetta, food cost, menu, simulazioni, fatture, OCR locale, spese, dashboard e report CSV. Assistente AI e distribuzione sono ancora pianificati.
+Le fasi fino alla 8 sono consolidate. Build senza avvisi e 78 test superati (28 unitari e 50 d'integrazione con SQLite temporaneo isolato). La verifica runtime WPF aggiornata è riportata in `docs/PROJECT_STATUS.md`. Sono implementati i requisiti gestionali di ingredienti, fornitori, acquisti/storico prezzi, unità, versioni ricetta, food cost, menu, simulazioni, fatture, OCR locale, spese, dashboard e report CSV. È disponibile l’assistente Ollama opzionale. La distribuzione è pianificata.
 
 ## Funzioni richieste
 

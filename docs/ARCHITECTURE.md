@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le fasi fino alla 7.1 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 75 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le fasi fino alla 8 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 78 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -21,7 +21,7 @@ IntegrationTests ──> Infrastructure + Application + Core
 - **Application:** casi d'uso, DTO e contratti. `InventoryManagementService` orchestra ingredienti, fornitori, acquisti e storico; `RecipeManagementService` crea versioni e coordina il calcolo as-of con il recupero dei prezzi.
 - **Infrastructure:** `RistoManagerDbContext`, configurazioni EF, migrations, servizi SQLite e backup.
 - **UI:** host WPF, DI, ViewModel e viste. I ViewModel usano servizi Application; nessuna vista accede al `DbContext`.
-- **Documents** gestisce lettura ed esportazione dei file, OCR e parsing. **AI** resta isolato e pianificato.
+- **Documents** gestisce lettura ed esportazione dei file, OCR e parsing. **AI** implementa il client HTTP locale senza dipendenza da Infrastructure.
 
 Non sono stati introdotti repository generici, mediator o ORM alternativi. `IDbContextFactory<RistoManagerDbContext>` crea un contesto breve per ogni operazione; ogni datastore smaltisce il proprio contesto. Un contesto EF non è mantenuto per la vita della finestra.
 
@@ -119,9 +119,19 @@ La migration `Phase8Expenses` introduce le spese con collegamento facoltativo a 
 
 Menu attivo e listino corrente con versione della ricetta e ultimo costo disponibili entro la data finale. Il margine sugli ingredienti non consente di stimare l’utile. Il CSV riusa il report visualizzato, con separatore punto e virgola, decimali italiani, date ISO, campi mancanti vuoti e protezione dai prefissi di formula nei testi. La scrittura crea un file nuovo senza sovrascrivere file esistenti.
 
+## Assistente facoltativo
+
+La scheda WPF parte disattivata a ogni avvio. `AssistantService` prepara un riepilogo dal `ReportService` in sola lettura. La selezione per parole chiave italiane privilegia spese, fornitori, menu e prezzi. Per le altre domande mostra la panoramica acquisti. Il periodo deriva dai campi data. La variazione delle spese confronta il periodo precedente di pari durata. I fornitori sono raggruppati per ID ingrediente e si mostrano i due prezzi migliori. Il contesto contiene al massimo sei voci di dettaglio. I dati rimangono quelli della preparazione fino al successivo aggiornamento.
+
+Solo dopo conferma dell’utente viene passato a `ILocalAssistant` il riepilogo visibile con domanda e date. Sono esclusi allegati, riferimenti documento, note e recapiti. Possono essere inclusi nomi dei fornitori e testi inseriti dall’utente. Nessun comando, strumento, scrittura, storico conversazioni o esecuzione della risposta. Domande e risposte non vengono registrate nei log applicativi.
+
+`OllamaClient` usa HttpClient su loopback IPv4, porta 11434 fissa, senza proxy, cookie o redirect. Usa [tags](https://docs.ollama.com/api/tags) e [show](https://docs.ollama.com/api/show) per verificare il modello GGUF locale e scartare indicatori di modelli remoti prima della [chat](https://docs.ollama.com/api/chat). Il processo locale è un confine di fiducia. RistoManager non controlla la configurazione o i log del server.
+
+Una richiesta alla volta, 4 s per la connessione, 6 s per l’elenco, 90 s per l’inferenza inclusa la verifica. Massimo 400 caratteri di domanda e 3000 di anteprima. Richiesti 4096 token di contesto, 320 di risposta, due thread CPU e rilascio del modello a fine richiesta. Limiti delle risposte HTTP di 512 KiB per metadati e 32 KiB per chat. Nessuna garanzia sul consumo effettivo di RAM o GPU del server. Errori e cancellazione conservano il riepilogo.
+
 ## UI e gestione errori
 
-La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu, fatture e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono dati demo o modifiche autonome dell'AI.
+La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu, fatture, spese, dashboard, report, assistente e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono dati demo o modifiche autonome dell'AI.
 
 ## Backup, permessi e distribuzione
 
@@ -138,5 +148,5 @@ La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataU
 - I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
 - I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
 - La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
-- Restano da implementare AI locale e installer.
+- Restano le verifiche di consolidamento e la distribuzione.
 - Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.

@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddTransient<InvoiceService>();
         services.AddTransient<ExpenseService>();
         services.AddTransient<ReportService>();
+        services.AddTransient<AssistantService>();
         return services;
     }
 }

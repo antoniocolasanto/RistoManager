@@ -33,7 +33,7 @@ public sealed record MonthlyCost(DateOnly Month, decimal Purchases, decimal Expe
 public sealed record CategoryCost(string Category, decimal Total, int Count);
 public sealed record PriceChange(string Ingredient, string Unit, DateOnly? BaseDate, decimal? BasePrice,
     DateOnly Date, decimal Price, decimal? Percent);
-public sealed record SupplierPrice(string Ingredient, string Supplier, DateOnly Date, string Unit,
+public sealed record SupplierPrice(Guid IngredientId, string Ingredient, string Supplier, DateOnly Date, string Unit,
     decimal Price, decimal? Difference, int Suppliers);
 public sealed record DishCost(string Dish, decimal Price, decimal? Cost, decimal? FoodCost, decimal? Margin, string Status);
 public sealed record CostReport(DateOnly From, DateOnly To, IReadOnlyList<MonthlyCost> Months,
@@ -97,7 +97,7 @@ public sealed class ReportService(IReportStore store)
 
             var offers = group.Where(p => p.Date >= from).DistinctBy(p => p.SupplierId).OrderBy(p => p.UnitPrice).ToArray();
             foreach (var offer in offers)
-                suppliers.Add(new(latest.Ingredient, offer.Supplier, offer.Date, offer.Unit,
+                suppliers.Add(new(group.Key, latest.Ingredient, offer.Supplier, offer.Date, offer.Unit,
                     offer.UnitPrice, offers.Length > 1 ? offer.UnitPrice - offers[0].UnitPrice : null, offers.Length));
         }
 
