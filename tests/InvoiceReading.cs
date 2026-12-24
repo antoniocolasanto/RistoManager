@@ -11,6 +11,8 @@ using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
 // Standalone Windows smoke test. No host, SQLite, real invoices or runtime downloads.
+// Optional path to the built executable exercises the same process boundary as WPF.
+var reader = new LocalInvoiceReader(args.Length == 1 ? Path.GetFullPath(args[0]) : null);
 var root = Directory.CreateTempSubdirectory("RistoManager-InvoiceSmoke-");
 try
 {
@@ -52,7 +54,7 @@ try
         combined.AddPage(600, 410).AddJpeg(image.ToArray(), new PdfRectangle(0, 0, 600, 410));
         var mixed = Path.Combine(root.FullName, "mixed.pdf");
         await File.WriteAllBytesAsync(mixed, combined.Build());
-        var result = await new LocalInvoiceReader().ReadAsync(mixed, false, CancellationToken.None);
+        var result = await reader.ReadAsync(mixed, false, CancellationToken.None);
         if (!result.Status.Contains("testo diretto: 1. OCR: 1.") || result.Fields.Rows.Count != 2)
             throw new InvalidDataException(result.Status);
         Console.WriteLine("PDF misto OK");
@@ -62,14 +64,14 @@ try
     await File.WriteAllTextAsync(invalid, "non PDF");
     try
     {
-        await new LocalInvoiceReader().ReadAsync(invalid, false, CancellationToken.None);
+        await reader.ReadAsync(invalid, false, CancellationToken.None);
         throw new Exception("Formato errato accettato.");
     }
     catch (InvalidDataException) { Console.WriteLine("Formato errato rifiutato"); }
 
     try
     {
-        await new LocalInvoiceReader().ReadAsync(invalid, false, new CancellationToken(true));
+        await reader.ReadAsync(invalid, false, new CancellationToken(true));
         throw new Exception("Cancellazione ignorata.");
     }
     catch (OperationCanceledException) { Console.WriteLine("Cancellazione prima della lettura OK"); }
@@ -78,7 +80,7 @@ try
     {
         var path = Path.Combine(root.FullName, name);
         await File.WriteAllBytesAsync(path, bytes);
-        var result = await new LocalInvoiceReader().ReadAsync(path, force, CancellationToken.None);
+        var result = await reader.ReadAsync(path, force, CancellationToken.None);
         var fields = result.Fields;
         if (!result.Status.Contains(expectOcr ? "OCR: 1." : "testo diretto: 1.") ||
             fields.Number != "123" || fields.Date != "23/12/2026" || fields.Total != "11,00" ||

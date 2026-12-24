@@ -323,6 +323,97 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(5m, Assert.Single(restored.Lines).UnitPrice);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AssistedPurchaseFeedsHistoryAndRecipesOnce(bool archived)
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var recipes = services.GetRequiredService<RecipeManagementService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var date = new DateOnly(2026, 12, 23);
+        var line = new InvoiceLine("Farina", 2, "kg", 5, 10, 10);
+        var bill = Invoice.Create(supplier.Id, "A/123", date, null, 25, 2.50m, 27.50m,
+            [line, new InvoiceLine("Trasporto", 1, null, 5, 5, 10), line], [], "original.pdf", [1, 2, 3]);
+        if (archived) await invoices.ConfirmAsync(bill, true);
+        var row = new MappedInvoiceLine(1, flour.Id, 2, 1, MeasurementUnit.Kilogram, 5);
+        var plan = new InvoicePurchasePlan(date.AddDays(-1), [row, row with { Position = 3 }]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmPurchaseAsync(bill, archived, plan, false));
+        Assert.Empty(await inventory.GetPurchaseHistoryAsync());
+        Assert.Equal(archived ? 1 : 0, (await invoices.SearchAsync()).Count);
+        var purchase = await invoices.ConfirmPurchaseAsync(bill, archived, plan, true);
+        Assert.Equal(20m, purchase.Total);
+        Assert.Equal("A/123", purchase.DocumentReference);
+        Assert.Equal(plan.Date, purchase.PurchaseDate);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmPurchaseAsync(bill, true, plan, true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmPurchaseAsync(bill, false, plan, true));
+        var saved = await invoices.GetAsync(bill.Id);
+        Assert.Equal(purchase.Id, Assert.Single(saved.Purchases).PurchaseId);
+        Assert.Equal(3, saved.Lines.Count);
+        Assert.Equal(bill.Original, saved.Original);
+        Assert.Equal(2, (await inventory.GetPurchaseHistoryAsync()).Count);
+        var id = await recipes.SaveVersionAsync(NewRecipe("Pane", date.AddDays(-2), 1, 5,
+            new RecipeLineInput(flour.Id, 400, MeasurementUnit.Gram)));
+        Assert.Null((await recipes.CalculateCostAsync(id, date.AddDays(-2))).CostPerServing);
+        Assert.Equal(2m, (await recipes.CalculateCostAsync(id, plan.Date)).CostPerServing);
+    }
+
+    [Fact]
+    public async Task AssistedPurchaseRollsBackOnLinkFailureAndChecksManualReferences()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var date = new DateOnly(2026, 12, 23);
+        var bill = Invoice.Create(supplier.Id, "A/123", date, null, 10, 1, 11,
+            [new InvoiceLine("Farina", 2, "kg", 5, 10, 10)], []);
+        var plan = new InvoicePurchasePlan(date, [new(1, flour.Id, 2, 1, MeasurementUnit.Kilogram, 5)]);
+        using var db = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
+        db.Database.ExecuteSqlRaw("CREATE TRIGGER fail_link BEFORE INSERT ON InvoicePurchases BEGIN SELECT RAISE(ABORT, 'test'); END;");
+        await Assert.ThrowsAsync<DbUpdateException>(() => invoices.ConfirmPurchaseAsync(bill, false, plan, true));
+        Assert.Empty(db.Invoices);
+        Assert.Empty(db.Purchases);
+        Assert.Empty(db.PurchaseItems);
+        db.Database.ExecuteSqlRaw("DROP TRIGGER fail_link");
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, date, flour.Id, 2, 1000, 5) with { DocumentReference = "a/123" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmPurchaseAsync(bill, false, plan, true));
+        Assert.Empty(db.Invoices);
+        Assert.Single(db.Purchases);
+    }
+
+    [Fact]
+    public async Task ConcurrentInvoiceConfirmationsCreateOnlyOnePurchase()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var date = new DateOnly(2026, 12, 23);
+        var invoice = Invoice.Create(supplier.Id, "124", date, null, 10, 1, 11,
+            [new InvoiceLine("Farina", 2, "kg", 5, 10, 10)], []);
+        await invoices.ConfirmAsync(invoice, true);
+        var plan = new InvoicePurchasePlan(date, [new(1, flour.Id, 2, 1, MeasurementUnit.Kilogram, 5)]);
+        async Task<Exception?> Import() => await Record.ExceptionAsync(async () =>
+        {
+            await invoices.ConfirmPurchaseAsync(invoice, true, plan, true);
+        });
+        var results = await Task.WhenAll(Import(), Import());
+        Assert.Single(results, error => error is null);
+        var rejected = Assert.Single(results, error => error is not null);
+        Assert.Contains("già acquisti collegati", Assert.IsType<InvalidOperationException>(rejected).Message);
+        Assert.Single(await inventory.GetPurchaseHistoryAsync());
+        Assert.Single(await invoices.LinkedAsync(invoice));
+    }
+
     private static IngredientInput NewIngredient(
         string name,
         MeasurementUnit unit,
@@ -377,7 +468,7 @@ public sealed class InventoryAndRecipeTests
 
         public void Dispose()
         {
-            SqliteConnection.ClearAllPools();
+            Options.ClearPool();
             if (Directory.Exists(RootDirectory))
             {
                 Directory.Delete(RootDirectory, recursive: true);

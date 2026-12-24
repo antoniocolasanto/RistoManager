@@ -482,9 +482,9 @@ public sealed class SqliteDatabaseBackupService(
 
     private void RestoreDatabaseToActive(string sourcePath)
     {
-        SqliteConnection.ClearAllPools();
+        databaseOptions.ClearPool();
         CopyDatabase(sourcePath, databaseOptions.DatabasePath, SqliteOpenMode.ReadWrite);
-        SqliteConnection.ClearAllPools();
+        databaseOptions.ClearPool();
 
         using var connection = CreateConnection(databaseOptions.DatabasePath, SqliteOpenMode.ReadWrite);
         connection.Open();

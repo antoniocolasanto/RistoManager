@@ -162,13 +162,46 @@ public partial class InvoicesViewModel(InvoiceService invoices, InventoryManagem
         if (SelectedRow is not null) Rows.Remove(SelectedRow);
     }
 
-    public Task ConfirmAsync(bool confirmed) => RunAsync(async () =>
+    private Invoice PrepareDraft()
     {
         if (SelectedSupplier is null) throw new InvalidOperationException("Selezionare un fornitore.");
         var fields = new InvoiceFields(SelectedSupplier.Name, Number, InvoiceDate, VatNumber,
             Net, Tax, Total, Rows);
-        var invoice = InvoiceReview.Prepare(SelectedSupplier.Id, fields,
+        return InvoiceReview.Prepare(SelectedSupplier.Id, fields,
             Purchases.Where(p => p.Chosen).Select(p => p.Id), _attachment);
+    }
+
+    public async Task<InvoicePurchaseViewModel?> PreparePurchaseAsync(bool archived)
+    {
+        InvoicePurchaseViewModel? review = null;
+        await RunAsync(async () =>
+        {
+            var invoice = archived ? Details ?? throw new InvalidOperationException("Selezionare una fattura.") : PrepareDraft();
+            InvoicePurchaseReview.CheckInvoice(invoice);
+            var supplier = Suppliers.SingleOrDefault(s => s.Id == invoice.SupplierId)
+                ?? throw new InvalidOperationException("Ripristinare il fornitore prima di creare l'acquisto.");
+            var ingredients = await inventory.GetIngredientsAsync();
+            if (ingredients.Count == 0)
+                throw new InvalidOperationException("Registrare almeno un ingrediente nella scheda Ingredienti.");
+            review = new InvoicePurchaseViewModel(invoices, logger, invoice, archived, supplier.Name, ingredients);
+            Status = "";
+        });
+        return review;
+    }
+
+    public Task PurchaseSavedAsync(InvoicePurchaseViewModel review) => RunAsync(async () =>
+    {
+        if (review.Saved is not { } purchase) return;
+        if (!review.Archived) Clear();
+        Search = "";
+        await RefreshAsync();
+        SelectedInvoice = Archive.FirstOrDefault(x => x.Id == review.Invoice.Id);
+        Status = $"Acquisto registrato per la fattura {review.Invoice.Number}. Totale ingredienti {purchase.Total:F2} €. Storico aggiornato.";
+    });
+
+    public Task ConfirmAsync(bool confirmed) => RunAsync(async () =>
+    {
+        var invoice = PrepareDraft();
         await invoices.ConfirmAsync(invoice, confirmed);
         Clear();
         Search = "";

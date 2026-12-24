@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le Fasi 1–7 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 61 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le fasi fino alla 7.1 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 68 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -89,6 +89,20 @@ SQLite/EF Core memorizza `decimal` come `TEXT`, preservando la rappresentazione 
 `InvoiceLines` conserva quantità decimali, unità testuale, prezzo unitario a quattro decimali e importo e aliquota a due decimali. Importi di testata ai centesimi, arrotondamento AwayFromZero. Se presenti entrambi, imponibile e IVA devono sommarsi al totale. I valori sono trascritti e verificati dall'utente. Il modulo non calcola la fiscalità e non riconcilia automaticamente sconti, bolli o arrotondamenti. Non gestisce note di credito con totale negativo.
 
 Una transazione inserisce testata, righe e collegamenti. Numero normalizzato in maiuscolo univoco per anno e fornitore. Ogni acquisto compare al massimo una volta in `InvoicePurchases`. Una fattura può collegare diversi acquisti del medesimo fornitore. Non è prevista suddivisione di un acquisto tra più fatture. La Fase 8 dovrà evitare di sommare nuovamente questi importi.
+
+### Importazione assistita dalla fattura
+
+`InvoicePurchaseReview` costruisce l'anteprima tramite `Purchase.Create`. La corrispondenza proposta richiede un nome attivo univoco senza distinzione di maiuscole e una famiglia compatibile se nota. Le unità non riconosciute richiedono contenuto e unità espliciti. Per massa e volume si confronta la quantità totale in unità base. Per pezzi e confezioni si mantiene il numero fatturato e si verifica manualmente il contenuto. Non si presume una densità.
+
+Il costo netto usa la precisione degli acquisti manuali. Si confronta con l'importo riga o, in mancanza, con quantità per prezzo quando disponibili. Il totale non può superare l'imponibile o, se assente, il totale documento. Le differenze residue e gli importi non verificabili sono segnalati. Il prezzo netto e i dati mancanti richiedono sempre la verifica dell'operatore.
+
+`SqliteInvoiceStore.ImportAsync` acquisisce la transazione di scrittura prima dei controlli, rilegge l'eventuale documento archiviato, verifica fornitore, ingredienti e assenza di collegamenti. Blocca anche lo stesso riferimento manuale per fornitore e anno della fattura o dell'acquisto. Riferimenti assenti o diversi richiedono verifica manuale. Un solo salvataggio registra eventuale fattura nuova, acquisto, righe e collegamento. Il numero fattura diventa riferimento e le posizioni importate sono nelle note. Nessun nuovo schema né storico parallelo.
+
+### Isolamento dei PDF e delle connessioni
+
+La composition root fornisce a Documents il percorso dell'eseguibile. Con il parametro interno `--read-invoice-pdf`, il programma legge i byte da una pipe e restituisce testo e stato, senza aprire WPF, database o log. Il chiamante controlla il codice di uscita e può interrompere il processo con i suoi figli. In caso di errore rimane la compilazione manuale. Va mantenuto l'eseguibile nella distribuzione Windows. Il lettore autonomo senza percorso esegue la lettura direttamente per i test senza host.
+
+Il ripristino e la pulizia dei database di prova usano `SqliteConnection.ClearPool` sulla propria stringa di connessione. Evitano così di chiudere connessioni inattive di altri archivi mentre è in corso un backup.
 
 ### Dipendenze e limiti
 

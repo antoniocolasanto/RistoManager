@@ -2,11 +2,11 @@
 
 ## Verifica corrente
 
-- **Data:** 23 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `b48feb0` (Fase 6).
-- **Fase 6** — Menu, marginalità e simulazioni consolidati dopo il collaudo con SQLite temporaneo.
+- **Data:** 24 dicembre 2026 (Europe/Warsaw).
+- **Repository:** branch `main`, commit di base `a0d143f` (Fase 7).
+- **Fase 7.1** — Importazione assistita consolidata dopo i collaudi.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 38 test d'integrazione con SQLite reale e 23 test unitari superati.
+- **Test:** 42 test d'integrazione con SQLite reale e 26 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
 - **Migrations:** sono presenti la migration baseline e le quattro migrations delle Fasi 4–7; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
@@ -14,7 +14,7 @@ La Fase 1 è consolidata nel commit `b8492ad`; la Fase 2 nel commit `a9243a5`; l
 
 ## Risultati delle verifiche
 
-Il 23 dicembre la build degli 8 progetti e la suite sono riuscite con SDK 10.0.405. I comandi usano il profilo CLI temporaneo e il ripristino dei pacchetti già disponibile.
+Il 24 dicembre la build degli 8 progetti e la suite sono riuscite con SDK 10.0.405. I comandi usano il profilo CLI temporaneo e il ripristino dei pacchetti già disponibile.
 
 ```powershell
 dotnet build RistoManager.slnx --no-restore -m:1 -nodeReuse:false -p:UseSharedCompilation=false
@@ -95,6 +95,17 @@ Prova WPF con strumento temporaneo esterno alla suite, profilo isolato e dati si
 
 Da collaudare fatture anonimizzate di fornitori diversi, impaginazioni complesse, scansioni inclinate, interruzione durante OCR, dipendenze native su macchina pulita e crescita dei backup. Il modello italiano è incluso nel repository. Nessuna prova sulla cartella ProgramData.
 
+## Fase 7.1 — verifica del 24 dicembre 2026
+
+Nessuna nuova migrazione. Sette casi xUnit aggiunti coprono abbinamenti, confezioni, unità, importi, conferma dalla bozza e dall'archivio, aggiornamento del food cost dalla data di acquisto, concorrenza e mancato salvataggio parziale. Un trigger di prova forza un errore sul collegamento e il test controlla che non rimangano né fattura né acquisto né righe. Due richieste concorrenti sullo stesso documento hanno prodotto un solo acquisto.
+
+Collaudo automatizzato della finestra WPF con uno strumento temporaneo esterno e archivi isolati. La fattura 123 è stata importata dalla bozza dopo aver provato annullamento e prezzo non numerico. La 124 è stata importata dall'archivio. Nello storico sono rimasti entrambi gli acquisti a 5 €/kg. Per la 125 scansionata la bozza è stata modificata per simulare due confezioni da 500 g a 5 € l'una e una riga di trasporto esclusa. Verificati blocco per contenuto mancante, segnalazione della differenza e prezzo di 10 €/kg. Il compilatore dello strumento esterno ha segnalato CS1701 sui riferimenti a CommunityToolkit, assente nella build della solution.
+
+Due problemi riprodotti durante le prove:
+
+- SQLite 5 intermittente durante i backup in parallelo. La pulizia delle connessioni di test e ripristino è stata limitata al pool dell'archivio interessato. Quattro esecuzioni consecutive della suite di integrazione sono riuscite dopo la correzione, seguite dalle verifiche finali con il nuovo caso di concorrenza.
+- Errore nativo 0xC0000005 all'uscita dal processo WPF dopo la rasterizzazione di un PDF. La causa interna al componente nativo non è accertata. La lettura PDF ora avviene in un processo locale separato. Due collaudi completi consecutivi con i tre facsimili sono terminati con codice 0. Per verificare anche questo percorso dopo la build su Windows eseguire `dotnet run --file tests/InvoiceReading.cs -- src/RistoManager.UI/bin/Debug/net10.0-windows10.0.19041.0/RistoManager.UI.exe`.
+
 ## Decisioni tecniche mantenute
 
 - `Core` contiene dominio, unità e calcoli; `Application` orchestra i casi d'uso; `Infrastructure` implementa store EF/SQLite; WPF usa ViewModel e servizi applicativi.
@@ -113,4 +124,4 @@ Da collaudare fatture anonimizzate di fornitori diversi, impaginazioni complesse
 
 ## Prossimo passo
 
-La Fase 7 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta pianificata.
+La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta pianificata.

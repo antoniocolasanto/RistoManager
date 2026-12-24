@@ -139,7 +139,7 @@ public partial class App : System.Windows.Application
                 ReadDatabaseOptions(context.Configuration),
                 ReadDatabaseBackupSettings(context.Configuration));
             services.AddAI();
-            services.AddDocuments();
+            services.AddDocuments(Path.Combine(AppContext.BaseDirectory, "RistoManager.UI.exe"));
 
             services.AddSingleton<MainWindow>();
             services.AddTransient<MainViewModel>();

@@ -24,7 +24,7 @@ public static class InvoiceReview
             lines, purchases, attachment?.FileName, attachment?.Bytes, attachment?.Text);
     }
 
-    private static decimal? Number(string value, string field)
+    public static decimal? Number(string value, string field)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var text = value.Trim();

@@ -12,9 +12,9 @@ RistoManager è un'applicazione desktop Windows professionale per ristoratori. D
 - **Uso quotidiano:** protezione da perdita e corruzione dei dati, gestione dei guasti, prestazioni adeguate, backup, aggiornamenti che preservano i dati e interfaccia accessibile a persone non tecniche.
 - **Tecnologie da preservare:** C#, .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting e DI, EF Core, SQLite, Serilog, xUnit, Git/GitHub; Ollama solo per l'AI locale opzionale. Ogni sostituzione richiede una motivazione tecnica documentata e approvazione.
 
-## Stato al 23 dicembre 2026
+## Stato al 24 dicembre 2026
 
-Le Fasi 1–7 sono consolidate. Build senza avvisi e 61 test superati (23 unitari e 38 d'integrazione con SQLite temporaneo isolato). La verifica runtime WPF aggiornata è riportata in `docs/PROJECT_STATUS.md`. Sono implementati i requisiti gestionali di ingredienti, fornitori, acquisti/storico prezzi, unità, versioni ricetta, food cost, menu, simulazioni, fatture e OCR locale. Spese, dashboard/report, assistente AI e distribuzione sono ancora pianificati.
+Le fasi fino alla 7.1 sono consolidate. Build senza avvisi e 68 test superati (26 unitari e 42 d'integrazione con SQLite temporaneo isolato). La verifica runtime WPF aggiornata è riportata in `docs/PROJECT_STATUS.md`. Sono implementati i requisiti gestionali di ingredienti, fornitori, acquisti/storico prezzi, unità, versioni ricetta, food cost, menu, simulazioni, fatture e OCR locale. Spese, dashboard/report, assistente AI e distribuzione sono ancora pianificati.
 
 ## Funzioni richieste
 
@@ -53,6 +53,10 @@ Gestione dei piatti del menu e dei prezzi di vendita, con visualizzazione di cos
 `Invoice` è un concetto distinto da `Purchase`; fatture, fornitori e acquisti possono essere associati senza confonderne il ruolo né duplicare gli importi. Importa PDF e immagini e conserva i documenti consultabili nel tempo.
 
 L'OCR è locale e indipendente da Ollama. Flusso: PDF/immagine → estrazione testo o OCR → parsing deterministico → dati strutturati → revisione e correzione manuale → conferma → salvataggio. Se il PDF contiene testo utilizzabile, estrailo direttamente. Estrai quando possibile fornitore, numero e data fattura, descrizioni, quantità, unità, prezzi, importi e dati fiscali. Non creare ingredienti definitivi né modificare dati esistenti senza conferma. L'inserimento manuale rimane disponibile.
+
+### Importazione assistita degli acquisti
+
+Permettere di trasformare righe verificate in un acquisto solo dopo conferma esplicita. Mostrare e consentire di verificare data, ingrediente, numero di confezioni, contenuto, unità e prezzo netto. Le righe escluse restano in fattura. Non creare ingredienti automaticamente e non duplicare i movimenti già collegati. Conservare il percorso di sola archiviazione.
 
 ### Spese, dashboard e report
 

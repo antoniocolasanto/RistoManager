@@ -250,7 +250,7 @@ public sealed class SqlitePersistenceTests
 
         public void Dispose()
         {
-            SqliteConnection.ClearAllPools();
+            Options.ClearPool();
             if (Directory.Exists(RootDirectory))
             {
                 Directory.Delete(RootDirectory, recursive: true);

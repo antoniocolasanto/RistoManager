@@ -41,6 +41,42 @@ internal sealed class SqliteInvoiceStore(IDbContextFactory<RistoManagerDbContext
                 .Select(p => new PurchaseOption(p.Id, p.PurchaseDate, p.DocumentReference, p.Total)).ToArray();
         }, token);
 
+    public Task<Purchase> ImportAsync(Invoice invoice, bool archived, InvoicePurchasePlan plan, CancellationToken token) =>
+        Task.Run(() =>
+        {
+            using var db = factory.CreateDbContext();
+            // Acquire the SQLite write lock before rechecking the links, including concurrent confirmations.
+            using var transaction = db.Database.BeginTransaction();
+            var source = archived
+                ? db.Invoices.AsNoTracking().AsSplitQuery().Include(i => i.Lines).Include(i => i.Purchases)
+                    .SingleOrDefault(i => i.Id == invoice.Id)
+                    ?? throw new InvalidOperationException("Fattura non trovata. Ricaricare l'archivio.")
+                : invoice;
+            InvoicePurchaseReview.CheckInvoice(source);
+            if (!db.Suppliers.Any(s => s.Id == source.SupplierId && !s.IsArchived))
+                throw new InvalidOperationException("Il fornitore deve essere attivo.");
+            if (!archived && db.Invoices.Any(i => i.SupplierId == source.SupplierId &&
+                i.Year == source.Year && i.Number == source.Number))
+                throw new InvalidOperationException("Fattura già presente. Aprirla dall'archivio.");
+
+            var references = db.Purchases.Where(p => p.SupplierId == source.SupplierId &&
+                (p.PurchaseDate.Year == source.Year || p.PurchaseDate.Year == plan.Date.Year))
+                .Select(p => p.DocumentReference);
+            if (references.AsEnumerable().Any(r => string.Equals(r, source.Number, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Esiste già un acquisto con questo riferimento. Verificare lo storico prima di procedere.");
+
+            var ids = plan.Lines.Select(l => l.IngredientId).Distinct().ToArray();
+            var ingredients = db.Ingredients.AsNoTracking().Where(i => ids.Contains(i.Id)).ToArray();
+            var purchase = InvoicePurchaseReview.Build(source, plan, ingredients);
+            if (!archived) db.Invoices.Add(source);
+            db.Purchases.Add(purchase);
+            db.Set<InvoicePurchase>().Add(new InvoicePurchase(source.Id, purchase.Id));
+            token.ThrowIfCancellationRequested();
+            db.SaveChanges();
+            transaction.Commit();
+            return purchase;
+        }, token);
+
     public Task InsertAsync(Invoice invoice, CancellationToken token) => Task.Run(() =>
     {
         using var db = factory.CreateDbContext();

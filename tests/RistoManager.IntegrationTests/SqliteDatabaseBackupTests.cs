@@ -75,7 +75,7 @@ public sealed class SqliteDatabaseBackupTests
         store.Options.Paths.EnsureDataDirectory();
         await DowngradeToPersistenceFoundationAsync(services);
         CreateProbeRow(services, "baseline");
-        SqliteConnection.ClearAllPools();
+        store.Options.ClearPool();
         using var held = File.Open(store.Options.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.None);
         var retry = new RetryObserver(held.Dispose);
         using var reopened = CreateServices(store.Options, observer: retry);
@@ -379,7 +379,7 @@ public sealed class SqliteDatabaseBackupTests
 
         public void Dispose()
         {
-            SqliteConnection.ClearAllPools();
+            Options.ClearPool();
             if (Directory.Exists(RootDirectory))
             {
                 Directory.Delete(RootDirectory, recursive: true);

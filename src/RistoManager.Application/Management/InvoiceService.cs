@@ -11,10 +11,19 @@ public interface IInvoiceStore
     Task<Invoice> GetAsync(Guid id, CancellationToken token);
     Task<IReadOnlyList<PurchaseOption>> PurchasesAsync(Guid supplierId, Guid? invoiceId, CancellationToken token);
     Task InsertAsync(Invoice invoice, CancellationToken token);
+    Task<Purchase> ImportAsync(Invoice invoice, bool archived, InvoicePurchasePlan plan, CancellationToken token);
 }
 
 public sealed class InvoiceService(IInvoiceStore store)
 {
+    public Task<Purchase> ConfirmPurchaseAsync(Invoice invoice, bool archived, InvoicePurchasePlan plan,
+        bool confirmed, CancellationToken token = default)
+    {
+        if (!confirmed) throw new InvalidOperationException("Confermare le righe prima di creare l'acquisto.");
+        InvoicePurchaseReview.CheckInvoice(invoice);
+        return store.ImportAsync(invoice, archived, plan with { Lines = plan.Lines.ToArray() }, token);
+    }
+
     public Task<IReadOnlyList<InvoiceSummary>> SearchAsync(string search = "", CancellationToken token = default)
         => store.SearchAsync(search.Trim(), token);
 

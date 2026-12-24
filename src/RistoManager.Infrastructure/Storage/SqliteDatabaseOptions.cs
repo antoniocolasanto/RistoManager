@@ -30,6 +30,13 @@ public sealed record SqliteDatabaseOptions(AppDataPaths Paths, int BusyTimeoutSe
         }
     }
 
+    // Clearing every pool can trigger a WAL checkpoint in an unrelated store during its backup.
+    public void ClearPool()
+    {
+        using var connection = new SqliteConnection(ConnectionString);
+        SqliteConnection.ClearPool(connection);
+    }
+
     public static SqliteDatabaseOptions ForCommonApplicationData(int busyTimeoutSeconds = DefaultBusyTimeoutSeconds) =>
         new(AppDataPaths.FromCommonApplicationData(), busyTimeoutSeconds);
 

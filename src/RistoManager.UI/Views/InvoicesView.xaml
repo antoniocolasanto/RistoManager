@@ -31,8 +31,9 @@
                         <TextBlock Text="{Binding FileLabel}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </WrapPanel>
                     <DockPanel DockPanel.Dock="Bottom">
-                        <Button DockPanel.Dock="Right" Content="Conferma e salva" Click="Confirm_Click" Style="{StaticResource Primary}"/>
-                        <TextBlock Text="* Campi obbligatori. Controlla gli importi e gli acquisti collegati prima di salvare." TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Content="Crea acquisto…" Click="DraftPurchase_Click" Style="{StaticResource Primary}"/>
+                        <Button DockPanel.Dock="Right" Content="Salva solo fattura" Click="Confirm_Click"/>
+                        <TextBlock Text="* Campi obbligatori. Se hai già registrato gli acquisti, collegali e scegli Salva solo fattura." TextWrapping="Wrap" VerticalAlignment="Center"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <Grid Margin="0,8,10,0">
@@ -103,6 +104,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <WrapPanel>
+                                <Button Content="Crea acquisto…" Click="ArchivedPurchase_Click" Style="{StaticResource Primary}"/>
                                 <Button Content="Salva copia originale" Click="Export_Click"/>
                                 <TextBlock Margin="8" Text="{Binding Details.VatNumber, StringFormat='P. IVA {0}'}"/>
                                 <TextBlock Margin="8" Text="{Binding Details.Net, StringFormat='Imponibile {0:N2} €'}"/>

@@ -10,10 +10,10 @@ using TextPdf = UglyToad.PdfPig.PdfDocument;
 
 namespace RistoManager.Documents;
 
-public sealed class LocalInvoiceReader : IInvoiceReader
+public sealed class LocalInvoiceReader(string? pdfWorkerPath = null) : IInvoiceReader
 {
     private const int MaxPages = 15;
-    private const int MaxBytes = 20 * 1024 * 1024;
+    internal const int MaxBytes = 20 * 1024 * 1024;
 
     public Task<InvoiceImport> ReadAsync(string path, bool forceOcr, CancellationToken token) =>
         Task.Run(() => ExtractAsync(path, forceOcr, token), token);
@@ -34,7 +34,7 @@ public sealed class LocalInvoiceReader : IInvoiceReader
         _ => false
     };
 
-    private static async Task<InvoiceImport> ExtractAsync(string path, bool forceOcr, CancellationToken token)
+    private async Task<InvoiceImport> ExtractAsync(string path, bool forceOcr, CancellationToken token)
     {
         await using var input = File.OpenRead(path);
         if (input.Length is <= 0 or > MaxBytes)
@@ -44,6 +44,23 @@ public sealed class LocalInvoiceReader : IInvoiceReader
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (!MatchesExtension(extension, bytes))
             throw new InvalidDataException("Formato non riconosciuto. Usare PDF, JPEG o PNG.");
+        var result = extension == ".pdf" && pdfWorkerPath is not null
+            ? await PdfWorker.ReadAsync(pdfWorkerPath, bytes, forceOcr, token)
+            : await ExtractTextAsync(bytes, extension, forceOcr, token);
+        token.ThrowIfCancellationRequested();
+        InvoiceFields fields;
+        var status = result.Status;
+        try { fields = InvoiceParser.Parse(result.Text); }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            fields = InvoiceParser.Parse("");
+            status += " Compilare i campi a mano.";
+        }
+        return new InvoiceImport(Path.GetFileName(path), bytes, result.Text, status, fields);
+    }
+
+    internal static async Task<ExtractedText> ExtractTextAsync(byte[] bytes, string extension, bool forceOcr, CancellationToken token)
+    {
         var content = new StringBuilder();
         var direct = 0;
         var ocr = 0;
@@ -54,7 +71,15 @@ public sealed class LocalInvoiceReader : IInvoiceReader
         string status;
         try
         {
-            using var stream = new MemoryStream(bytes, false).AsRandomAccessStream();
+            // Give Windows decoders a native stream rather than a managed COM callback at shutdown.
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync().AsTask(ct);
+                writer.DetachStream();
+            }
+            stream.Seek(0);
             if (extension == ".pdf")
             {
                 using var pdf = forceOcr ? null : TryOpen(bytes);
@@ -82,7 +107,8 @@ public sealed class LocalInvoiceReader : IInvoiceReader
                             };
                             await page.RenderToStreamAsync(image, options).AsTask(ct);
                             image.Seek(0);
-                            var recognized = await RecognizeAsync(image.AsStreamForRead(), ct);
+                            using var rendered = image.AsStreamForRead();
+                            var recognized = await RecognizeAsync(rendered, ct);
                             if (string.IsNullOrWhiteSpace(recognized)) failures++;
                             else { text = recognized; ocr++; }
                         }
@@ -111,14 +137,7 @@ public sealed class LocalInvoiceReader : IInvoiceReader
         var raw = content.ToString().Trim();
         if (raw.Length > 200_000) throw new InvalidDataException("Testo troppo lungo.");
         if (raw.Length == 0) status += " Nessun testo. Completare a mano.";
-        InvoiceFields fields;
-        try { fields = InvoiceParser.Parse(raw); }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-            fields = InvoiceParser.Parse("");
-            status += " Compilare i campi a mano.";
-        }
-        return new InvoiceImport(Path.GetFileName(path), bytes, raw, status, fields);
+        return new ExtractedText(raw, status);
     }
 
     private static TextPdf? TryOpen(byte[] bytes)

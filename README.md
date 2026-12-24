@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 61 test (23 unitari, 38 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 68 test (26 unitari, 42 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
 Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
@@ -26,9 +26,17 @@ Spese, dashboard/report, assistente Ollama e installer restano pianificati. Olla
 
 Apri **Fatture → Nuova fattura**. Compila i dati a mano o scegli **Importa PDF o immagine**. Sono supportati PDF fino a 15 pagine, JPEG e PNG fino a 25 megapixel, con un limite di 20 MiB per file. Per i PDF con un livello di testo errato puoi selezionare **Forza OCR sui PDF** e reimportare il file. Verifica prima di sostituire una bozza.
 
-Confronta i dati proposti con il documento originale. Seleziona un fornitore già registrato, verifica numero, data, imponibile, IVA e totale. Usa la virgola per i decimali. Modifica le celle con doppio clic e aggiungi le righe mancanti. Seleziona gli eventuali acquisti già registrati e conferma. La fattura non genera movimenti né ingredienti. In **Archivio fatture** cerca per numero o fornitore ed esporta una copia dell'originale con un nuovo nome.
+Confronta i dati proposti con il documento originale. Seleziona un fornitore già registrato, verifica numero, data, imponibile, IVA e totale. Usa la virgola per i decimali. Modifica le celle con doppio clic e aggiungi le righe mancanti. Per collegare acquisti già registrati, selezionali e usa **Salva solo fattura**. Questo pulsante non genera movimenti né ingredienti. In **Archivio fatture** cerca per numero o fornitore ed esporta una copia dell'originale con un nuovo nome.
 
 UI e Documents usano il target Windows 10 build 19041. La build include il modello italiano e i binari OCR. Non occorrono Ollama né download all'apertura delle fatture. Per ripetere la prova documentale autonoma su Windows con .NET 10, dalla radice del progetto esegui `dotnet run --file tests/InvoiceReading.cs`. Usa file sintetici temporanei senza aprire il database.
+
+### Creare un acquisto dalla fattura
+
+1. Registra prima il fornitore e gli ingredienti. Per una prova puoi usare Mulino Test e Farina in grammi.
+2. Scegli **Crea acquisto…** nella bozza verificata o su una fattura dell'archivio ancora senza collegamenti. Controlla prima lo storico se avevi già inserito la merce a mano.
+3. Verifica gli abbinamenti per nome e seleziona gli ingredienti mancanti. Deseleziona trasporto e servizi. Per 2 kg a 5 €/kg inserisci 2 × 1 kg a 5 €. Per due sacchi da 500 g a 5 € ciascuno inserisci 2 × 500 g a 5 €. Il primo acquisto costa 5 €/kg e il secondo 10 €/kg.
+4. Verifica la data di acquisto e il totale netto. **Salva fattura e acquisto** salva entrambi dalla bozza. **Conferma acquisto** aggiunge il movimento da una fattura già archiviata. **Annulla** lascia intatti i dati.
+5. Controlla il riferimento della fattura nella scheda **Acquisti**. È consentita una sola importazione per fattura. Le righe escluse restano nel documento e non possono essere importate in un secondo passaggio.
 
 ## Tecnologie
 
