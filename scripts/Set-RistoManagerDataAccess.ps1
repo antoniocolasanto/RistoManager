@@ -31,7 +31,9 @@ $ErrorActionPreference = 'Stop'
 
 function Assert-RistoManagerPath {
     param([string]$Path)
-    if ((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    $entry = Get-Item -LiteralPath $Path -Force
+    if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (!$entry.PSIsContainer -and $entry.LinkType -eq 'HardLink')) {
         throw "Percorso collegato non ammesso: $Path"
     }
 }
@@ -50,6 +52,35 @@ if (-not $WhatIfPreference -and -not $principal.IsInRole([Security.Principal.Win
 
 Import-Module Microsoft.PowerShell.LocalAccounts -ErrorAction Stop
 
+# Resolve every account and inspect both trees before changing group membership or ACLs.
+$localGroupSids = @(Get-LocalGroup | ForEach-Object { $_.SID.Value })
+$accounts = foreach ($account in $Member) {
+    if ($account -notmatch '^[^\\"]+\\[^\\"]+$') { throw 'Usare PC\utente o DOMINIO\utente.' }
+    $sid = ([Security.Principal.NTAccount]::new($account)).Translate([Security.Principal.SecurityIdentifier])
+    if (!$sid.IsAccountSid() -or $sid.Value -in $localGroupSids) {
+        throw "Account non ammesso: $account"
+    }
+    $sid
+}
+$dataAndLogDirectories = @(
+    (Join-Path $ApplicationDirectory 'Data'),
+    (Join-Path $ApplicationDirectory 'Logs')
+)
+foreach ($directory in $dataAndLogDirectories) {
+    if (!(Test-Path -LiteralPath $directory)) { continue }
+    if (!(Test-Path -LiteralPath $directory -PathType Container)) { throw "Cartella non valida: $directory" }
+    $queue = [Collections.Generic.Queue[string]]::new()
+    $queue.Enqueue($directory)
+    while ($queue.Count -gt 0) {
+        $current = $queue.Dequeue()
+        Assert-RistoManagerPath $current
+        foreach ($entry in Get-ChildItem -LiteralPath $current -Force) {
+            Assert-RistoManagerPath $entry.FullName
+            if ($entry.PSIsContainer) { $queue.Enqueue($entry.FullName) }
+        }
+    }
+}
+
 $localGroup = Get-LocalGroup -Name $GroupName -ErrorAction SilentlyContinue
 $groupWillExist = $null -ne $localGroup
 if (-not $groupWillExist) {
@@ -62,7 +93,8 @@ if (-not $groupWillExist) {
     }
 }
 
-foreach ($account in $Member) {
+foreach ($accountSid in $accounts) {
+    $account = $accountSid.Translate([Security.Principal.NTAccount]).Value
     if (-not $groupWillExist) {
         continue
     }
@@ -72,21 +104,14 @@ foreach ($account in $Member) {
         continue
     }
 
-    $accountSid = ([Security.Principal.NTAccount]::new($account)).Translate(
-        [Security.Principal.SecurityIdentifier])
     $isMember = Get-LocalGroupMember -Group $GroupName -ErrorAction Stop |
         Where-Object { $_.SID.Value -eq $accountSid.Value } |
         Select-Object -First 1
 
     if ($null -eq $isMember -and $PSCmdlet.ShouldProcess($account, "Aggiungere l'account al gruppo $GroupName")) {
-        Add-LocalGroupMember -Group $GroupName -Member $account
+        Add-LocalGroupMember -Group $GroupName -Member $accountSid.Value
     }
 }
-
-$dataAndLogDirectories = @(
-    (Join-Path $ApplicationDirectory 'Data'),
-    (Join-Path $ApplicationDirectory 'Logs')
-)
 
 if (-not $groupWillExist) { return }
 

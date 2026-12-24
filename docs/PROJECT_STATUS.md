@@ -3,11 +3,12 @@
 ## Verifica corrente
 
 - **Data:** 24 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `6e9c5d2` (Fase 9).
+- **Repository:** branch `main`, commit di base `d96e52d` (Fase 10).
 - **Fase 7.1** — Importazione assistita pubblicata su main.
 - **Fase 8** — Spese, dashboard e report pubblicati su main.
 - **Fase 9** — Assistente facoltativo pubblicato su main.
-- **Fase 10** — Consolidamento implementato e verificato su database isolati.
+- **Fase 10** — Consolidamento pubblicato su main.
+- **Fase 11** — Pacchetto di collaudo 0.11.0 generato localmente. Rilascio commerciale non convalidato.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
 - **Test:** 61 test d'integrazione con SQLite reale e 28 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
@@ -148,14 +149,21 @@ I tempi riguardano servizi e persistenza. Il confronto dei prezzi della ricetta 
 
 Il test verifica anche 4 operatori con 25 inserimenti ciascuno e 8 letture concorrenti. Un processo figlio viene interrotto dopo una scrittura confermata e una seconda non confermata. Alla riapertura è presente solo la prima, integrity_check restituisce ok e il ripristino riporta il totale sintetico da 1.600 a 1.500 €. Non si simula la perdita di alimentazione fisica.
 
+## Fase 11 — verifica del 24 dicembre 2026
+
+- Build e test Release superati. `scripts/Build-Distribution.ps1 -Version 0.11.0` ha prodotto RistoManager-0.11.0-win-x64-Setup.exe (98.459.648 byte). SHA-256 della build di prova `52A06F31EE490E0BC261D66F446F6403536A1DFAF8F1D1BE785123C14C96C738`. Il PackageCode cambia ad ogni ricompilazione. Nessuna firma del prodotto. Redistributable Microsoft 14.52.37025.0 verificato mediante Authenticode e hash.
+- Ispezionati setup, risorse, tabelle MSI e 471 file del cabinet. Le azioni di costing hanno risolto Program Files e il menu Start comune. Verificati riconoscimento account e rifiuto del gruppo Users con programma separato di sola lettura. Lo script dei permessi è stato analizzato sintatticamente senza eseguirlo.
+- Due avvii del programma pubblicato con conferma del CoreCLR locale, del database temporaneo riaperto e dei log isolati. Test PDF e OCR, inclusi PDF misti e scansioni, e client Ollama simulato superati.
+- Nessuna installazione sul PC di sviluppo. Ambiente Windows pulito isolato non disponibile. Restano da verificare UAC, ACL, installazione del runtime, aggiornamento, rollback, disinstallazione e riapertura dopo reinstallazione. Vedere [guida tecnica](DISTRIBUZIONE.md) e [guida utente](INSTALLAZIONE.md).
+
 ## Problemi aperti, ordinati per gravità
 
 1. **Prima dell'uso con dati reali:** l'avvio sul percorso predefinito ha avuto un errore SQLite 14 e non è stato ripetuto sul database locale. La causa non è stata determinata; non va dichiarato verificato il funzionamento su ProgramData.
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
 4. Restano da provare account standard, contesa di lunga durata, spazio disco esaurito, arresto durante una migrazione o un ripristino e accessibilità con lettore di schermo.
-5. Il prodotto non include ancora installer e aggiornamenti.
+5. Prima della distribuzione servono la prova completa in VM, la verifica dei diritti di ridistribuzione e una build firmata.
 
 ## Prossimo passo
 
-La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 10 resta da consolidare. La Fase 11 non è iniziata.
+La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. Convalidare la Fase 11 in ambiente separato prima di autorizzare il rilascio.

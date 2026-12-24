@@ -4,9 +4,12 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 89 test (28 unitari, 61 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti gli 89 test (28 unitari, 61 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
-Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
+La Fase 10 è consolidata in `d96e52d`. Per la Fase 11 è stato generato un installer di prova Windows x64 0.11.0 con pubblicazione self-contained. Prima della distribuzione commerciale servono firma, verifica delle licenze e collaudo su macchina pulita, inclusi ProgramData e ACL.
+
+- [Guida di installazione](docs/INSTALLAZIONE.md)
+- [Build, firma, aggiornamento e prove in VM](docs/DISTRIBUZIONE.md)
 
 ## Funzioni presenti
 
@@ -117,7 +120,7 @@ SQLite/EF Core conserva i `decimal` come `TEXT`, evitando conversioni persistent
 
 Politica monetaria corrente: prezzo di confezione a 4 decimali; totale riga a centesimi; costi di ricetta e porzione a 4 decimali; percentuali a 2 decimali; arrotondamento dei punti medi `AwayFromZero`; prezzo suggerito arrotondato per eccesso al centesimo. `PurchaseItem` è la fonte primaria dello storico; non esiste una tabella prezzo duplicata. Versioni ricetta e snapshot consentono analisi coerenti con i dati noti al momento della versione.
 
-La policy approvata per l'accesso condiviso usa il gruppo Windows locale `RistoManagerDataUsers`; l'installer dovrà applicare `Modify` solo a `Data` e `Logs` tramite `scripts/Set-RistoManagerDataAccess.ps1`. Installer, aggiornamenti, ACL verificate con account standard e disinstallazione senza cancellazione dei dati restano da realizzare.
+La policy approvata per l'accesso condiviso usa il gruppo Windows locale `RistoManagerDataUsers`; l'installer è predisposto per applicare `Modify` solo a `Data` e `Logs` tramite `scripts/Set-RistoManagerDataAccess.ps1`. Restano da verificare installazione, aggiornamento, permessi effettivi e disinstallazione su Windows pulito.
 
 ## Documenti
 

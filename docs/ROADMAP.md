@@ -1,6 +1,6 @@
 # Roadmap
 
-Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le fasi fino alla Fase 9 sono consolidate.
+Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo dopo aver verificato il codice e i criteri d'uscita. Le fasi fino alla Fase 10 sono consolidate.
 
 | Fase | Obiettivo | Stato verificato |
 |---|---|---|
@@ -15,8 +15,8 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 | 7.1 | Acquisti assistiti da fattura | Consolidata. Verificati WPF, storico, annullamento, concorrenza e atomicità con dati sintetici. |
 | 8 | Spese, dashboard e report | Consolidata in `e7b1390` dopo collaudo SQLite isolato e WPF. |
 | 9 | Assistente Ollama locale opzionale | Consolidata in `6e9c5d2` dopo prove WPF con e senza Ollama. |
-| 10 | Consolidamento, sicurezza, prestazioni e test | Implementata e verificata in ambiente isolato. Restano le verifiche sul PC di destinazione. |
-| 11 | Installer, aggiornamenti e distribuzione | Pianificata; installer, pubblicazione self-contained, prova su macchina pulita e verifica ACL ancora aperti. |
+| 10 | Consolidamento, sicurezza, prestazioni e test | Consolidata in `d96e52d`. Restano le verifiche sul PC di destinazione. |
+| 11 | Installer, aggiornamenti e distribuzione | Installer 0.11.0 generato e ispezionato. Collaudo di installazione, aggiornamento, disinstallazione e ACL in VM ancora aperto. |
 
 ## Fase 4 — criteri e risultato
 
@@ -90,6 +90,7 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 
 ### Fase 11 — Distribuzione
 
-- Pubblicazione .NET self-contained e installer su macchina Windows pulita senza SDK/IDE.
+- Verificati pubblicazione win-x64 autonoma, risorse del setup, 471 file MSI, percorsi risolti da Windows Installer, avvio ripetuto e OCR su dati isolati.
+- Da verificare in macchina pulita senza SDK/IDE secondo [DISTRIBUZIONE.md](DISTRIBUZIONE.md).
 - Invocazione elevata di `scripts/Set-RistoManagerDataAccess.ps1`: `RistoManagerDataUsers` riceve `Modify` solo su `Data` e `Logs`, senza scrittura al gruppo integrato `Users`; prova con account autorizzato non amministratore.
-- Aggiornamento che preserva database, disinstallazione che non cancella i dati, migrazioni con backup e strategia di recovery verificate.
+- Criteri aperti per il rilascio commerciale. Provare aggiornamenti e disinstallazione con conservazione dei dati, migrazioni con backup e recupero, controllare licenze e firmare i pacchetti.

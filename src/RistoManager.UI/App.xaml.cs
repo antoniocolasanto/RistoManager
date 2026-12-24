@@ -119,6 +119,7 @@ public partial class App : System.Windows.Application
     }
 
     private IHost CreateHost() => Host.CreateDefaultBuilder()
+        .UseContentRoot(AppContext.BaseDirectory)
         .ConfigureAppConfiguration(configuration =>
         {
             configuration.SetBasePath(AppContext.BaseDirectory);

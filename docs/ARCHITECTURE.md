@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le fasi fino alla Fase 9 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 89 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le fasi fino alla Fase 10 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 89 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -141,7 +141,11 @@ Lo script dell'installer sostituisce le regole di accesso delle sole cartelle Da
 
 Il servizio della Fase 3 usa l'Online Backup API compatibile con WAL, verifica integrità e chiavi esterne, mantiene più copie e crea una copia di sicurezza prima del ripristino o di migrations rischiose. I test usano directory temporanee.
 
-La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataUsers` solo su `Data` e `Logs`; l'installer dovrà eseguire `scripts/Set-RistoManagerDataAccess.ps1` da processo elevato passando gli account autorizzati. L'app non deve modificare ACL né richiedere elevazione a ogni avvio. Installer, pubblicazione self-contained, aggiornamenti, verifica ACL con account non amministratore e prova di disinstallazione sono ancora da completare.
+La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataUsers` solo su `Data` e `Logs`; l'installer dovrà eseguire `scripts/Set-RistoManagerDataAccess.ps1` da processo elevato passando gli account autorizzati. L'app non deve modificare ACL né richiedere elevazione a ogni avvio. Il launcher richiede conferma esplicita di un account Windows risolto come utente. I membri preesistenti restano invariati. Prima delle modifiche lo script verifica i percorsi, i collegamenti e la risoluzione degli account. Il provisioning e il runtime Visual C++ sono esterni alla transazione MSI.
+
+### Pacchetto Windows x64
+
+La build genera Setup.exe con manifest requireAdministrator, un MSI nativo Windows Installer per macchina e gli strumenti di compilazione di Windows. Il launcher usa .NET Framework del sistema operativo. RistoManager.UI usa .NET 10 incluso nel pacchetto, con content root fissata alla cartella dell’eseguibile. Lo schema aggiornabile, i dati e i log restano in ProgramData. Il pacchetto MSI contiene soltanto i file programma e crea il collegamento nel menu Start. Il codice di aggiornamento è stabile tra versioni. Dettagli, dipendenze, vincoli e controlli in [DISTRIBUZIONE.md](DISTRIBUZIONE.md). Il comportamento su macchina pulita non è ancora convalidato.
 
 ### Controlli della Fase 10
 
