@@ -13,7 +13,7 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 | 6 | Menu, marginalità e simulazioni | Consolidata. Verificati WPF, simulazioni e aggiornamento da Fase 5 su SQLite temporaneo. |
 | 7 | Fatture, documenti e OCR locale | Consolidata. Prove su documenti sintetici e database isolati. |
 | 7.1 | Acquisti assistiti da fattura | Consolidata. Verificati WPF, storico, annullamento, concorrenza e atomicità con dati sintetici. |
-| 8 | Spese, dashboard e report | Pianificata; non iniziata. |
+| 8 | Spese, dashboard e report | Implementata e verificata localmente su SQLite isolato e WPF. |
 | 9 | Assistente Ollama locale opzionale | Pianificata; non iniziata. |
 | 10 | Consolidamento, sicurezza, prestazioni e test | Pianificata; prove di carico, recovery forzato e revisione finale ancora aperti. |
 | 11 | Installer, aggiornamenti e distribuzione | Pianificata; installer, pubblicazione self-contained, prova su macchina pulita e verifica ACL ancora aperti. |
@@ -44,7 +44,7 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 - Script ACL aggiornato e analizzato sintatticamente senza eseguirlo. Prova con account standard prevista in macchina virtuale in Fase 11.
 
 - Build completa: 8 progetti, 0 avvisi e 0 errori.
-- Suite: 42 test d'integrazione e 26 test unitari superati.
+- Suite: 47 test d'integrazione e 28 test unitari superati.
 - WPF: avvio visibile riuscito con `RistoManager__Database__RootDirectory` diretto a uno store SQLite temporaneo; inserimento di dati di prova e controlli dei risultati descritti in PROJECT_STATUS.md.
 - La verifica sul percorso predefinito aveva mostrato SQLite Error 14 e non è stata ripetuta sul database ProgramData durante questa sessione.
 - L'ACL osservata su ProgramData concede `Write` a `BUILTIN\Users`, difformemente dalla policy approvata. Correggere tramite provisioning installer, non all'avvio dell'app.
@@ -68,12 +68,13 @@ Stato aggiornato al 24 dicembre 2026. Una fase è indicata come completata solo 
 - Conferma atomica e protezione dai duplicati. I prezzi uguali restano eventi distinti e alimentano i costi alla data di acquisto.
 - Nessuna modifica dello schema della Fase 7. Verifiche e limiti in PROJECT_STATUS.md.
 
-## Fasi successive e relativi criteri
+## Risultati e criteri delle fasi successive
 
 ### Fase 8 — Spese, dashboard e report
 
 - Spese per categoria e periodo con regole anti-duplicato rispetto agli acquisti.
-- Indicatori derivati solo da dati presenti, filtri temporali ed esportazione verificata.
+- Verificati filtri inclusivi, aggregazioni mensili, confronto prezzi normalizzati e fornitori, costi e margini del menu e CSV.
+- Provati aggiornamento dal modello della Fase 7 con copia preventiva, concorrenza sul residuo e collaudo WPF con dati sintetici.
 
 ### Fase 9 — Assistente AI
 

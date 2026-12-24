@@ -3,12 +3,13 @@
 ## Verifica corrente
 
 - **Data:** 24 dicembre 2026 (Europe/Warsaw).
-- **Repository:** branch `main`, commit di base `a0d143f` (Fase 7).
-- **Fase 7.1** — Importazione assistita consolidata dopo i collaudi.
+- **Repository:** branch `main`, commit di base `2cfeda9` (Fase 7.1).
+- **Fase 7.1** — Importazione assistita pubblicata su main.
+- **Fase 8** — Spese, dashboard e report implementati e verificati localmente.
 - **Build:** tutti gli 8 progetti della solution compilano con 0 avvisi e 0 errori.
-- **Test:** 42 test d'integrazione con SQLite reale e 26 test unitari superati.
+- **Test:** 47 test d'integrazione con SQLite reale e 28 test unitari superati.
 - **WPF:** avvio visibile verificato con database SQLite temporaneo isolato; le schede delle Fasi 4, 5 e 6 vengono caricate. Inserimenti, modifiche, archiviazioni e calcoli sono stati provati con dati sintetici senza accedere al database ProgramData.
-- **Migrations:** sono presenti la migration baseline e le quattro migrations delle Fasi 4–7; `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
+- **Migrations:** sono presenti la migration baseline e le cinque migrations delle Fasi 4–8. `has-pending-model-changes` ha riportato che il modello EF corrisponde allo snapshot.
 
 La Fase 1 è consolidata nel commit `b8492ad`; la Fase 2 nel commit `a9243a5`; la Fase 3 nel commit `c1b8886`. Le Fasi 4 e 5 risultano implementate, verificate e consolidate insieme.
 
@@ -114,14 +115,21 @@ Due problemi riprodotti durante le prove:
 - EF Core SQLite non traduce ordinamenti di `DateTimeOffset` in SQL: lo store filtra i record candidati e ordina in C# dopo la materializzazione.
 - I prezzi acquistati sono registrazioni immutabili dello storico; i costi della ricetta non si basano su un prezzo corrente sovrascritto.
 
+## Fase 8 — verifica del 24 dicembre 2026
+
+- Test SQLite temporanei sulla migrazione da Fase 7, copia preventiva, conservazione fatture, doppia inizializzazione, concorrenza, residuo tra periodi diversi, duplicati e importazione successiva a una spesa.
+- Test di precisione, annullamento, prezzi mancanti o a zero, unità, esclusione dei prezzi futuri, categorie, margini e CSV. Verifiche PDF e OCR ripetute con esito positivo.
+- Collaudo WPF automatizzato su database temporaneo con dati sintetici. Avvio, salvataggio tramite pulsante, modifica e filtro, sei schede del report, esportazione e annullamento tramite ViewModel. Quattro acquisti per 460 € e cinque spese per 1.014,50 € hanno prodotto 1.474,50 €. Dopo l’annullamento di 14,50 € le spese attive erano 1.000 €. Dialoghi di conferma e selezione file non collaudati manualmente. Avvisi CS1701 solo nella compilazione del programma di prova esterno.
+- Il confronto menu usa il prezzo di vendita corrente. Le spese senza fattura richiedono verifica manuale contro eventuali duplicati. Nessuna prova su dati reali o ACL.
+
 ## Problemi aperti, ordinati per gravità
 
 1. **Prima dell'uso con dati reali:** l'avvio sul percorso predefinito ha avuto un errore SQLite 14 e non è stato ripetuto sul database locale. La causa non è stata determinata; non va dichiarato verificato il funzionamento su ProgramData.
 2. **Prima dell'uso condiviso o distribuzione:** i permessi osservati in precedenza su `C:\ProgramData\RistoManager\Data` includono `BUILTIN\Users: Write` e non mostrano il gruppo approvato `RistoManagerDataUsers`. Questo non rispetta la policy ACL documentata e può consentire modifiche al database a utenti Windows non autorizzati. Non ho cambiato ACL: il provisioning va applicato dall'installer elevato tramite `scripts/Set-RistoManagerDataAccess.ps1` e verificato con account autorizzati.
 3. La migration del modello gestionale sul database ProgramData e la relativa copia preventiva non sono state eseguite in questa sessione.
 4. Le nuove funzioni non sono ancora state provate con un account Windows standard, sotto concorrenza prolungata o con un arresto forzato durante scritture.
-5. Il prodotto non include ancora spese/report, assistente AI o installer e aggiornamenti.
+5. Il prodotto non include ancora assistente AI o installer e aggiornamenti.
 
 ## Prossimo passo
 
-La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta pianificata.
+La Fase 7.1 è stata collaudata con documenti sintetici e database isolati. Prima di usare un database reale va pianificata una verifica controllata del percorso ProgramData e della policy ACL, proteggendo i dati presenti. La Fase 8 resta da consolidare. La Fase 9 non è iniziata.

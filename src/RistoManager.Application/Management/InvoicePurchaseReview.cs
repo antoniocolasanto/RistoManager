@@ -85,7 +85,7 @@ public static class InvoicePurchaseReview
         var positions = string.Join(", ", plan.Lines.Select(r => r.Position).Order());
         var purchase = Purchase.Create(invoice.SupplierId, plan.Date, invoice.Number,
             $"Fattura del {invoice.Date:dd/MM/yyyy}. Righe importate: {positions}", drafts);
-        if (purchase.Total > (invoice.Net ?? invoice.Total))
+        if (purchase.Total > (invoice.Net ?? invoice.Total - (invoice.Tax ?? 0m)))
             throw new InvalidOperationException("Il costo selezionato supera l'importo disponibile in fattura.");
         return purchase;
     }

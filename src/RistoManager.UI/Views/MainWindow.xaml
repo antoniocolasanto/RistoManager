@@ -58,6 +58,9 @@
         </Border>
 
         <TabControl Background="Transparent" BorderThickness="0">
+            <TabItem Header="Dashboard e report" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Reports}">
+                <local:ReportsView/>
+            </TabItem>
             <TabItem Header="Ingredienti" DataContext="{Binding Ingredients}">
                 <Grid Margin="8,14">
                     <Grid.ColumnDefinitions>
@@ -316,6 +319,9 @@
 
             <TabItem Header="Menu e marginalità" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Menu}">
                 <local:MenuView/>
+            </TabItem>
+            <TabItem Header="Spese" Selector.Selected="ManagementTab_Selected" DataContext="{Binding Expenses}">
+                <local:ExpensesView/>
             </TabItem>
             <TabItem Header="Backup e ripristino">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="680" Background="White" Margin="20" >

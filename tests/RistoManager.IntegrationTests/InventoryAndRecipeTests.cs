@@ -157,7 +157,7 @@ public sealed class InventoryAndRecipeTests
         Assert.Equal(400m, result.NutritionPerRecipe.Calories);
         Assert.Equal(200m, result.NutritionPerServing.Calories);
         using var context = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>().CreateDbContext();
-        Assert.Equal(5, context.Database.GetAppliedMigrations().Count());
+        Assert.Equal(6, context.Database.GetAppliedMigrations().Count());
         Assert.Equal(1, context.Recipes.Count());
         Assert.Equal(1, context.RecipeVersions.Count());
         Assert.Equal(1, context.RecipeLines.Count());
@@ -412,6 +412,171 @@ public sealed class InventoryAndRecipeTests
         Assert.Contains("già acquisti collegati", Assert.IsType<InvalidOperationException>(rejected).Message);
         Assert.Single(await inventory.GetPurchaseHistoryAsync());
         Assert.Single(await invoices.LinkedAsync(invoice));
+    }
+
+    [Fact]
+    public async Task ExpensesRespectInvoiceAcrossPeriodsAndExcludeVoids()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var expenses = services.GetRequiredService<ExpenseService>();
+        var reports = services.GetRequiredService<ReportService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var date = new DateOnly(2026, 1, 31);
+        var next = date.AddDays(1);
+        var order = await inventory.CreatePurchaseAsync(Purchase(supplier.Id, date, flour.Id, 1, 1000, 100));
+        var bill = Invoice.Create(supplier.Id, "1", date, null, 110, 11, 121, [], [order.Id]);
+        await services.GetRequiredService<InvoiceService>().ConfirmAsync(bill, true);
+        var input = new ExpenseInput(next, "Trasporti", "Consegna", 4m, bill.Id);
+        var original = await expenses.SaveAsync(input);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => expenses.SaveAsync(input));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => expenses.SaveAsync(input with { Amount = 7 }));
+        var updated = await expenses.SaveAsync(input with { Amount = 9.995m }, original);
+        Assert.Equal(0m, Assert.Single(await expenses.BalancesAsync()).Remaining);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => expenses.VoidAsync(original));
+        Assert.Equal(10m, (await reports.LoadAsync(next, next)).Total);
+        var report = await reports.LoadAsync(date, next);
+        Assert.Equal(110m, report.Total);
+        Assert.Equal(2, report.Months.Count);
+        Assert.Equal(10m, Assert.Single(report.Categories).Total);
+        await expenses.VoidAsync(updated);
+        Assert.True(Assert.Single(await expenses.ListAsync(next, next)).IsVoided);
+        Assert.Equal(100m, (await reports.LoadAsync(date, next)).Total);
+        Assert.Equal(10m, Assert.Single(await expenses.BalancesAsync()).Remaining);
+    }
+
+    [Fact]
+    public async Task ImportedPurchaseCannotReuseInvoiceAmountAlreadyExpensed()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var invoices = services.GetRequiredService<InvoiceService>();
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("Mulino"));
+        var date = new DateOnly(2026, 1, 1);
+        var invoice = Invoice.Create(supplier.Id, "124", date, null, 10, 1, 11,
+            [new InvoiceLine("Farina", 2, "kg", 5, 10, 10)], []);
+        await invoices.ConfirmAsync(invoice, true);
+        await services.GetRequiredService<ExpenseService>().SaveAsync(new(date, "Altro", "Servizio", 1, invoice.Id));
+        var plan = new InvoicePurchasePlan(date, [new(1, flour.Id, 2, 1, MeasurementUnit.Kilogram, 5)]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoices.ConfirmPurchaseAsync(invoice, true, plan, true));
+        Assert.Empty(await inventory.GetPurchaseHistoryAsync());
+    }
+
+    [Fact]
+    public async Task ReportsNormalizeUnitsLimitDatesAndExportOnlyTheSelectedSnapshot()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var reports = services.GetRequiredService<ReportService>();
+        var date = new DateOnly(2026, 2, 1);
+        Assert.Empty((await reports.LoadAsync(date, date)).Months);
+        await Assert.ThrowsAsync<ArgumentException>(() => reports.LoadAsync(date, date.AddDays(-1)));
+        var flour = await inventory.SaveIngredientAsync(NewIngredient("Farina", MeasurementUnit.Gram));
+        var first = await inventory.SaveSupplierAsync(NewSupplier("A"));
+        var second = await inventory.SaveSupplierAsync(NewSupplier("B"));
+        await inventory.CreatePurchaseAsync(Purchase(first.Id, date.AddDays(-1), flour.Id, 1, 500, 1));
+        await inventory.CreatePurchaseAsync(Purchase(first.Id, date, flour.Id, 1, 1000, 2));
+        await inventory.CreatePurchaseAsync(Purchase(second.Id, date.AddDays(1), flour.Id, 1, 1, 3, MeasurementUnit.Kilogram));
+        await inventory.CreatePurchaseAsync(Purchase(second.Id, date.AddDays(2), flour.Id, 1, 1000, 99));
+        var recipe = await services.GetRequiredService<RecipeManagementService>().SaveVersionAsync(
+            NewRecipe("Pane", date, 2, 5, new RecipeLineInput(flour.Id, 400, MeasurementUnit.Gram)));
+        await services.GetRequiredService<MenuService>().SaveAsync(null, "Pane", recipe, 5m);
+        var expenses = services.GetRequiredService<ExpenseService>();
+        await expenses.SaveAsync(new(date, "Varie", "=1+2;test", 2.45m));
+        await expenses.SaveAsync(new(date, "varie", "Consegna", 1m));
+        var report = await reports.LoadAsync(date, date.AddDays(1));
+        Assert.Equal(2, report.PurchaseCount);
+        Assert.Equal(8.45m, report.Total);
+        Assert.Equal(2, Assert.Single(report.Categories).Count);
+        Assert.Equal(50m, Assert.Single(report.Changes).Percent);
+        Assert.Equal(1, report.RiseCount);
+        Assert.Equal(1m, report.Suppliers[1].Difference);
+        var dish = Assert.Single(report.Dishes);
+        Assert.Equal(0.60m, dish.Cost);
+        Assert.Equal(12m, dish.FoodCost);
+        Assert.Equal(4.40m, dish.Margin);
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.csv");
+        try
+        {
+            await reports.ExportAsync(report, path);
+            var csv = await File.ReadAllTextAsync(path);
+            Assert.Contains("'=1+2;test", csv);
+            Assert.Contains("8,45", csv);
+            Assert.DoesNotContain("2026-02-03", csv);
+            await Assert.ThrowsAsync<IOException>(() => reports.ExportAsync(report, path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task PhaseEightBacksUpInvoicesAndSerializesCompetingCharges()
+    {
+        using var store = new TemporaryStore();
+        store.Options.Paths.EnsureDataDirectory();
+        using var services = new ServiceCollection().AddLogging().AddApplication()
+            .AddInfrastructure(store.Options).BuildServiceProvider();
+        var factory = services.GetRequiredService<IDbContextFactory<RistoManagerDbContext>>();
+        using (var context = factory.CreateDbContext())
+            await context.GetService<IMigrator>().MigrateAsync("20261223011208_Phase7Invoices");
+        var supplier = await services.GetRequiredService<InventoryManagementService>().SaveSupplierAsync(NewSupplier("A"));
+        var date = new DateOnly(2026, 3, 10);
+        var invoice = Invoice.Create(supplier.Id, "99", date, null, null, 2, 12, [], []);
+        await services.GetRequiredService<InvoiceService>().ConfirmAsync(invoice, true);
+        var initializer = services.GetRequiredService<IDatabaseInitializer>();
+        await initializer.InitializeAsync();
+        await initializer.InitializeAsync();
+        var backup = Assert.Single(Directory.GetFiles(Path.Combine(store.Options.Paths.DataDirectory, "Backups"),
+            "*beforemigration*.db"));
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = backup, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        using var query = connection.CreateCommand();
+        query.CommandText = "SELECT count(*) FROM Invoices";
+        Assert.Equal(1L, query.ExecuteScalar());
+        query.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='Expenses'";
+        Assert.Equal(0L, query.ExecuteScalar());
+
+        var expenses = services.GetRequiredService<ExpenseService>();
+        Assert.Equal(10m, Assert.Single(await expenses.BalancesAsync()).Remaining);
+        Task<Exception?> Charge(string name) => Record.ExceptionAsync(async () =>
+        {
+            await expenses.SaveAsync(new(date, "Altro", name, 6, invoice.Id));
+        });
+        var results = await Task.WhenAll(Charge("A"), Charge("B"));
+        Assert.Single(results, e => e is null);
+        Assert.Single(results, e => e is InvalidOperationException);
+        Assert.Equal(4m, Assert.Single(await expenses.BalancesAsync()).Remaining);
+    }
+
+    [Fact]
+    public async Task MissingPricesAndZeroBaselineDoNotProduceFictitiousMetrics()
+    {
+        using var store = new TemporaryStore();
+        using var services = await CreateServicesAsync(store.Options);
+        var inventory = services.GetRequiredService<InventoryManagementService>();
+        var supplier = await inventory.SaveSupplierAsync(NewSupplier("A"));
+        var oil = await inventory.SaveIngredientAsync(NewIngredient("Olio", MeasurementUnit.Liter));
+        var date = new DateOnly(2026, 3, 1);
+        var id = await services.GetRequiredService<RecipeManagementService>().SaveVersionAsync(
+            NewRecipe("Olio", date, 1, 5, new RecipeLineInput(oil.Id, 10, MeasurementUnit.Milliliter)));
+        await services.GetRequiredService<MenuService>().SaveAsync(null, "Olio", id, 5);
+        var reports = services.GetRequiredService<ReportService>();
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, date.AddDays(1), oil.Id, 1, 1, 0, MeasurementUnit.Liter));
+        await inventory.CreatePurchaseAsync(Purchase(supplier.Id, date.AddDays(2), oil.Id, 1, 500, 3, MeasurementUnit.Milliliter));
+        var empty = await reports.LoadAsync(date, date);
+        Assert.Null(Assert.Single(empty.Dishes).Margin);
+        Assert.Empty(empty.Changes);
+        var report = await reports.LoadAsync(date, date.AddDays(2));
+        Assert.Equal(6m, Assert.Single(report.Changes).Price);
+        Assert.Null(Assert.Single(report.Changes).Percent);
+        Assert.Null(Assert.Single(report.Suppliers).Difference);
+        Assert.Equal(0, report.ComparableCount);
+        Assert.Equal(0.06m, Assert.Single(report.Dishes).Cost);
     }
 
     private static IngredientInput NewIngredient(

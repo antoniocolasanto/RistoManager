@@ -2,7 +2,7 @@
 
 ## Stato
 
-Le fasi fino alla 7.1 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 68 test sono superati; lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
+Le fasi fino alla 7.1 sono consolidate. La solution mantiene .NET 10, WPF, MVVM, CommunityToolkit.Mvvm, EF Core e SQLite. Build e 75 test superati. Lo stato dell'avvio WPF aggiornato è riportato in `PROJECT_STATUS.md`.
 
 ## Confini e dipendenze
 
@@ -88,7 +88,7 @@ SQLite/EF Core memorizza `decimal` come `TEXT`, preservando la rappresentazione 
 
 `InvoiceLines` conserva quantità decimali, unità testuale, prezzo unitario a quattro decimali e importo e aliquota a due decimali. Importi di testata ai centesimi, arrotondamento AwayFromZero. Se presenti entrambi, imponibile e IVA devono sommarsi al totale. I valori sono trascritti e verificati dall'utente. Il modulo non calcola la fiscalità e non riconcilia automaticamente sconti, bolli o arrotondamenti. Non gestisce note di credito con totale negativo.
 
-Una transazione inserisce testata, righe e collegamenti. Numero normalizzato in maiuscolo univoco per anno e fornitore. Ogni acquisto compare al massimo una volta in `InvoicePurchases`. Una fattura può collegare diversi acquisti del medesimo fornitore. Non è prevista suddivisione di un acquisto tra più fatture. La Fase 8 dovrà evitare di sommare nuovamente questi importi.
+Una transazione inserisce testata, righe e collegamenti. Numero normalizzato in maiuscolo univoco per anno e fornitore. Ogni acquisto compare al massimo una volta in `InvoicePurchases`. Una fattura può collegare diversi acquisti del medesimo fornitore. Non è prevista suddivisione di un acquisto tra più fatture. Il report esclude il valore facciale della fattura dai costi.
 
 ### Importazione assistita dalla fattura
 
@@ -111,6 +111,14 @@ Il ripristino e la pulizia dei database di prova usano `SqliteConnection.ClearPo
 - [TesseractOCR 5.5.4](https://www.nuget.org/packages/TesseractOCR/5.5.4) (Apache-2.0) fornisce il programma nativo e Leptonica. Questa versione è compatibile con le dipendenze Microsoft.Extensions 10. Il modello [ita.traineddata](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd) è distribuito con la licenza Apache-2.0 in tessdata. SHA-256 `B8F89E1E785118DAC4D51AE042C029A64EDB5C3EE42EF73027A6D412748D8827`. Le licenze native vengono copiate nella build.
 - OCR in processo separato con input e output tramite pipe, lingua italiana, limite OpenMP di due thread. Lettura sequenziale, 20 MiB, 15 pagine PDF, 25 megapixel per foto, 200.000 caratteri e timeout cooperativo di due minuti. Le chiamate sincrone a PdfPig possono ritardare la cancellazione. Il parser privilegia etichette italiane e righe su una sola linea con descrizione, quantità e unità in entrambi gli ordini, prezzo, importo e IVA facoltativa.
 
+## Spese e report
+
+La migration `Phase8Expenses` introduce le spese con collegamento facoltativo a fattura, revisione per la concorrenza e annullamento logico. Importi positivi in decimal, arrotondati a due cifre con AwayFromZero e salvati come testo. La revisione blocca le modifiche obsolete. La transazione verifica il residuo su tutte le date, escludendo la spesa in modifica. Il limite è l’imponibile, altrimenti il totale meno IVA o, se manca anche l’IVA, il lordo con avviso. Il vincolo vale anche importando merci dalla fattura già archiviata. A parità di fattura, data, descrizione e importo una seconda spesa attiva viene rifiutata. Il controllo aggregato non identifica semanticamente la stessa voce descritta in modi diversi o senza collegamento.
+
+`SqliteReportStore` legge una vista coerente in transazione differita, senza allegati. `ReportService` somma le righe acquisto e le spese attive per data di movimento, estremi inclusi. Mostra i mesi con movimenti. I prezzi vengono confrontati in €/kg, €/l o €/pz. La variazione usa l’ultimo evento del periodo rispetto all’ultimo precedente o al primo del periodo se distinto. Una base nulla o zero rende la percentuale indeterminata. Il confronto fornitori usa il prezzo più recente di ciascuno nel periodo. Lo scarto dal minimo richiede almeno due fornitori.
+
+Menu attivo e listino corrente con versione della ricetta e ultimo costo disponibili entro la data finale. Il margine sugli ingredienti non consente di stimare l’utile. Il CSV riusa il report visualizzato, con separatore punto e virgola, decimali italiani, date ISO, campi mancanti vuoti e protezione dai prefissi di formula nei testi. La scrittura crea un file nuovo senza sovrascrivere file esistenti.
+
 ## UI e gestione errori
 
 La finestra WPF offre schede per ingredienti, fornitori, acquisti/storico, ricette/food cost, menu, fatture e backup. I ViewModel eseguono operazioni asincrone attraverso servizi applicativi, mostrano stato/errori leggibili e non mantengono contesti. Il salvataggio manuale è il percorso primario; non ci sono dati demo o modifiche autonome dell'AI.
@@ -130,5 +138,5 @@ La policy approvata assegna `Modify` al gruppo locale Windows `RistoManagerDataU
 - I test unitari esercitano conversioni, precisioni, costi, nutrienti, versioni e prezzi mancanti.
 - I test d'integrazione applicano tutte le migrations a database SQLite temporanei e verificano storico ripetuto, snapshot, riferimenti, costi alla data, assenza di prezzi futuri, backup e PRAGMA.
 - La build corrente è senza errori/avvisi; l'avvio WPF con le nuove schede è riuscito su SQLite temporaneo. Il percorso ProgramData resta non verificato dopo una precedente prova terminata con SQLite Error 14; dettagli nello stato del progetto.
-- Non sono implementati spese, dashboard/report, AI locale e installer.
+- Restano da implementare AI locale e installer.
 - Contesa prolungata, carichi elevati, recovery da terminazione forzata e ACL di distribuzione restano prove della Fase 10/11.

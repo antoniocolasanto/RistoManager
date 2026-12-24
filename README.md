@@ -4,7 +4,7 @@ Gestionale desktop Windows offline-first per ristoranti, sviluppato in C#/.NET 1
 
 ## Stato verificato
 
-Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 68 test (26 unitari, 42 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
+Le Fasi 1–3 sono consolidate nei commit `b8492ad`, `a9243a5` e `c1b8886`. Le Fasi 4 e 5 sono consolidate in `c3fe640`. La Fase 6 è consolidata in `b48feb0`. La Fase 7 aggiunge fatture e OCR locale. La Fase 7.1 permette di creare un acquisto dalle righe verificate. Le anagrafiche, acquisti e storico prezzi, versioni delle ricette, unità e food cost sono collegati a SQLite e alla UI WPF. La build completa è riuscita senza avvisi; tutti i 75 test (28 unitari, 47 d'integrazione) sono superati. Il collaudo grafico su SQLite temporaneo ha verificato salvataggi, riapertura, storico prezzi e calcoli su dati di prova. L'avvio sul percorso ProgramData resta da verificare: una prova precedente ha restituito SQLite Error 14.
 
 Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il percorso ProgramData e la policy ACL approvata richiedono verifica, oltre alle funzioni delle fasi successive, pubblicazione self-contained e prove su macchina pulita.
 
@@ -20,7 +20,13 @@ Il progetto non è ancora pronto per dati reali o distribuzione commerciale: il 
 - Menu e marginalità per porzione. Salva il piatto collegandolo a una ricetta e indica il prezzo di vendita. Confronta i costi di acquisto a due date o prova un altro prezzo e una sostituzione senza salvare lo scenario.
 - Backup locali manuali e automatici, verifica e ripristino controllato.
 
-Spese, dashboard/report, assistente Ollama e installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
+### Fase 8 · Spese e report
+
+Apri **Spese**, indica data, categoria, descrizione e importo in euro con la virgola. Puoi usare una categoria esistente o scriverne una. Collega la fattura se disponibile. Registra soltanto costi aggiuntivi, ad esempio 10 € di trasporto su un imponibile di 110 € con 100 € di merci già acquistate. **Annulla spesa** conserva la registrazione e la esclude dai calcoli.
+
+In **Dashboard e report** scegli le date e premi **Aggiorna**. Il periodo iniziale va dal primo giorno del mese a oggi. Le schede mostrano riepilogo mensile, categorie, variazioni, confronto per fornitore, menu, acquisti e spese. **Esporta report CSV** salva tutte le sezioni in un nuovo file UTF-8 per Excel. Il trattino indica un dato non determinabile. Il margine riguarda solo gli ingredienti.
+
+L’assistente Ollama e l’installer restano pianificati. Ollama è facoltativo e non partecipa ai calcoli gestionali.
 
 ## Fatture e lettura locale
 

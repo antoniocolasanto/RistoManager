@@ -11,6 +11,8 @@ public static class DependencyInjection
         services.AddTransient<RecipeManagementService>();
         services.AddTransient<MenuService>();
         services.AddTransient<InvoiceService>();
+        services.AddTransient<ExpenseService>();
+        services.AddTransient<ReportService>();
         return services;
     }
 }

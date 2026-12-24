@@ -1,0 +1,14 @@
+<UserControl x:Class="RistoManager.UI.Views.PeriodBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:RistoManager.UI.Views"
+    Foreground="#1F3349">
+    <StackPanel Orientation="Horizontal">
+        <TextBlock Text="Dal" VerticalAlignment="Center"/>
+        <TextBox Width="102" Margin="8,4,14,4" Text="{Binding From, UpdateSourceTrigger=PropertyChanged}"/>
+        <TextBlock Text="Al" VerticalAlignment="Center"/>
+        <TextBox Width="102" Margin="8,4,14,4" Text="{Binding To, UpdateSourceTrigger=PropertyChanged}"/>
+        <Button Content="Aggiorna" Command="{Binding LoadCommand}" Background="#164C67" Foreground="White"/>
+        <Button Content="Da inizio anno" Command="{Binding YearCommand}"/>
+    </StackPanel>
+</UserControl>

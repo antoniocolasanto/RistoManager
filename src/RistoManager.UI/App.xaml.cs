@@ -148,6 +148,8 @@ public partial class App : System.Windows.Application
             services.AddTransient<PurchasesViewModel>();
             services.AddTransient<RecipesViewModel>();
             services.AddTransient<MenuViewModel>();
+            services.AddTransient<ReportsViewModel>();
+            services.AddTransient<ExpensesViewModel>();
             services.AddTransient<InvoicesViewModel>();
             services.AddSingleton<AutomaticDatabaseBackupStatus>();
             services.AddHostedService<AutomaticDatabaseBackupHostedService>();

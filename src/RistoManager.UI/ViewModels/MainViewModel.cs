@@ -33,6 +33,8 @@ public partial class MainViewModel : ViewModelBase
     public PurchasesViewModel Purchases { get; }
     public RecipesViewModel Recipes { get; }
     public MenuViewModel Menu { get; }
+    public ReportsViewModel Reports { get; }
+    public ExpensesViewModel Expenses { get; }
     public InvoicesViewModel Invoices { get; }
 
     public bool CanInteract => !IsBusy;
@@ -47,6 +49,8 @@ public partial class MainViewModel : ViewModelBase
         PurchasesViewModel purchases,
         RecipesViewModel recipes,
         MenuViewModel menu,
+        ReportsViewModel reports,
+        ExpensesViewModel expenses,
         InvoicesViewModel invoices)
     {
         _backupService = backupService;
@@ -57,6 +61,8 @@ public partial class MainViewModel : ViewModelBase
         Purchases = purchases;
         Recipes = recipes;
         Menu = menu;
+        Reports = reports;
+        Expenses = expenses;
         Invoices = invoices;
         backupStatus.StatusChanged += OnAutomaticBackupStatusChanged;
         BackupStatusMessage = backupSettings.AutomaticEnabled
@@ -69,6 +75,7 @@ public partial class MainViewModel : ViewModelBase
     {
         await Task.WhenAll(
             Ingredients.LoadAsync(),
+            Reports.LoadAsync(),
             Suppliers.LoadAsync(),
             Recipes.LoadAsync());
     }

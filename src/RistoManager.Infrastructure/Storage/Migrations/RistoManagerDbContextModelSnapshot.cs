@@ -17,6 +17,52 @@ namespace RistoManager.Infrastructure.Storage.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
 
+            modelBuilder.Entity("RistoManager.Core.Domain.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("InvoiceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsVoided")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date", "Category");
+
+                    b.HasIndex("InvoiceId", "IsVoided");
+
+                    b.ToTable("Expenses", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Expense_Amount", "CAST(Amount AS NUMERIC) > 0");
+
+                            t.HasCheckConstraint("CK_Expense_Category", "length(trim(Category)) BETWEEN 1 AND 80");
+
+                            t.HasCheckConstraint("CK_Expense_Description", "length(trim(Description)) BETWEEN 1 AND 300");
+                        });
+                });
+
             modelBuilder.Entity("RistoManager.Core.Domain.Ingredient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -429,6 +475,14 @@ namespace RistoManager.Infrastructure.Storage.Migrations
                     b.HasIndex("Name");
 
                     b.ToTable("Suppliers", (string)null);
+                });
+
+            modelBuilder.Entity("RistoManager.Core.Domain.Expense", b =>
+                {
+                    b.HasOne("RistoManager.Core.Domain.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("RistoManager.Core.Domain.Ingredient", b =>

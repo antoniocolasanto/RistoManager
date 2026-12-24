@@ -1,0 +1,164 @@
+<UserControl x:Class="RistoManager.UI.Views.ReportsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:RistoManager.UI.Views"
+    Foreground="#1F3349">
+    <DockPanel Margin="12" IsEnabled="{Binding Ready}">
+        <DockPanel DockPanel.Dock="Top">
+            <Button DockPanel.Dock="Right" Content="Esporta report CSV" Click="Export_Click" Background="#11695E" Foreground="White"/>
+            <local:PeriodBar/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" TextWrapping="Wrap" Margin="4,6,4,8"/>
+        <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="-4,0,-4,12">
+            <Border CornerRadius="8" Padding="16,12" Margin="4" Background="#163952">
+                <StackPanel>
+                    <TextBlock Text="Costi registrati" Foreground="#F3F7FF" FontSize="14"/>
+                    <TextBlock Text="{Binding Report.Total, StringFormat={}{0:N2} €, TargetNullValue=—}" Foreground="White" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border CornerRadius="8" Padding="16,12" Margin="4" Background="#17675E">
+                <StackPanel>
+                    <TextBlock Text="Acquisti" Foreground="#F3F7FF" FontSize="14"/>
+                    <TextBlock Text="{Binding Report.PurchaseTotal, StringFormat={}{0:N2} €, TargetNullValue=—}" Foreground="White" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border CornerRadius="8" Padding="16,12" Margin="4" Background="#3C5686">
+                <StackPanel>
+                    <TextBlock Text="Altre spese" Foreground="#F3F7FF" FontSize="14"/>
+                    <TextBlock Text="{Binding Report.ExpenseTotal, StringFormat={}{0:N2} €, TargetNullValue=—}" Foreground="White" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border CornerRadius="8" Padding="16,12" Margin="4" Background="#893D21">
+                <StackPanel>
+                    <TextBlock Text="Ingredienti in aumento" Foreground="#F3F7FF" FontSize="14"/>
+                    <TextBlock Text="{Binding Rises, TargetNullValue=—}" Foreground="White" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+        <TabControl>
+            <TabItem Header="Panoramica">
+                <Grid Margin="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.25*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.Column="0" Margin="8">
+                        <TextBlock DockPanel.Dock="Top" Text="Costi mensili · €" FontSize="16" FontWeight="SemiBold"/>
+                        <DataGrid ItemsSource="{Binding Report.Months}">
+                            <DataGrid.Columns>
+                    <DataGridTextColumn Header="Mese" Width="80" Binding="{Binding Month, StringFormat={}{0:MMM yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Acquisti" Width="90" Binding="{Binding Purchases, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Spese" Width="80" Binding="{Binding Expenses, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Totale" Width="90" Binding="{Binding Total, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                                <DataGridTemplateColumn Header="Totale relativo" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ProgressBar Height="9" Margin="4,0" BorderThickness="0" Foreground="#17675E" Background="#E7EEF4"
+                                                Maximum="{Binding DataContext.MaxMonthly, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                Value="{Binding Total, Mode=OneWay}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                    <DockPanel Grid.Column="1" Margin="8">
+                        <TextBlock DockPanel.Dock="Top" Text="Altre spese per categoria · €" FontSize="16" FontWeight="SemiBold"/>
+                        <DataGrid ItemsSource="{Binding Report.Categories}">
+                            <DataGrid.Columns>
+                    <DataGridTextColumn Header="Categoria" Width="1.4*" Binding="{Binding Category, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="N." Width="45" Binding="{Binding Count, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Totale" Width="95" Binding="{Binding Total, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                                <DataGridTemplateColumn Header="Totale relativo" Width="*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ProgressBar Height="9" Margin="4,0" BorderThickness="0" Foreground="#3C5686" Background="#E7EEF4"
+                                                Maximum="{Binding DataContext.MaxCategory, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                Value="{Binding Total, Mode=OneWay}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Prezzi e rincari">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Ultimo prezzo rispetto a quello precedente al periodo o, se assente, al primo del periodo. Il trattino indica dati insufficienti."/>
+                    <DataGrid ItemsSource="{Binding Report.Changes}">
+                        <DataGrid.Columns>
+                    <DataGridTextColumn Header="Ingrediente" Width="2*" Binding="{Binding Ingredient, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Unità" Width="55" Binding="{Binding Unit, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Data base" Width="*" Binding="{Binding BaseDate, StringFormat={}{0:dd/MM/yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Base €" Width="*" Binding="{Binding BasePrice, StringFormat={}{0:0.00######}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Ultima data" Width="*" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Ultimo €" Width="*" Binding="{Binding Price, StringFormat={}{0:0.00######}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Variazione %" Width="*" Binding="{Binding Percent, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Fornitori">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Ultimo prezzo per fornitore nel periodo. Lo scarto è calcolato sul prezzo minimo dello stesso ingrediente."/>
+                    <DataGrid ItemsSource="{Binding Report.Suppliers}">
+                        <DataGrid.Columns>
+                    <DataGridTextColumn Header="Ingrediente" Width="1.6*" Binding="{Binding Ingredient, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Fornitore" Width="1.6*" Binding="{Binding Supplier, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Data" Width="*" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Unità" Width="60" Binding="{Binding Unit, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Prezzo €" Width="*" Binding="{Binding Price, StringFormat={}{0:0.00######}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Scarto €" Width="*" Binding="{Binding Difference, StringFormat={}{0:0.00######}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="N. fornitori" Width="*" Binding="{Binding Suppliers, TargetNullValue=—}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Menu e food cost">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Menu e prezzi di vendita attuali con ricette e costi a fine periodo. Il margine copre solo gli ingredienti."/>
+                    <DataGrid ItemsSource="{Binding Report.Dishes}">
+                        <DataGrid.Columns>
+                    <DataGridTextColumn Header="Piatto" Width="2*" Binding="{Binding Dish, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Vendita €" Width="*" Binding="{Binding Price, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Porzione €" Width="*" Binding="{Binding Cost, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Food cost %" Width="*" Binding="{Binding FoodCost, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Margine €" Width="*" Binding="{Binding Margin, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Disponibilità" Width="2.5*" Binding="{Binding Status, TargetNullValue=—}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Acquisti">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Storico completo delle righe nel periodo, con prezzi riportati alla stessa unità per famiglia."/>
+                    <DataGrid ItemsSource="{Binding Report.Purchases}">
+                        <DataGrid.Columns>
+                    <DataGridTextColumn Header="Data" Width="*" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Fornitore" Width="1.5*" Binding="{Binding Supplier, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Documento" Width="*" Binding="{Binding Reference, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Ingrediente" Width="1.5*" Binding="{Binding Ingredient, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Unità" Width="60" Binding="{Binding Unit, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="€/unità" Width="*" Binding="{Binding UnitPrice, StringFormat={}{0:0.00######}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Totale riga €" Width="*" Binding="{Binding Item.LineTotal, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Spese">
+                <DockPanel Margin="10">
+                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Text="Spese attive del periodo. Le fatture sono documenti di supporto e non si sommano ai costi."/>
+                    <DataGrid ItemsSource="{Binding Report.Expenses}">
+                        <DataGrid.Columns>
+                    <DataGridTextColumn Header="Data" Width="*" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Categoria" Width="1.5*" Binding="{Binding Category, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Descrizione" Width="3*" Binding="{Binding Description, TargetNullValue=—}"/>
+                    <DataGridTextColumn Header="Importo €" Width="*" Binding="{Binding Amount, StringFormat={}{0:N2}, TargetNullValue=—}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

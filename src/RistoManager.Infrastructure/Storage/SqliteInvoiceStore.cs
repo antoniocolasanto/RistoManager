@@ -68,6 +68,7 @@ internal sealed class SqliteInvoiceStore(IDbContextFactory<RistoManagerDbContext
             var ids = plan.Lines.Select(l => l.IngredientId).Distinct().ToArray();
             var ingredients = db.Ingredients.AsNoTracking().Where(i => ids.Contains(i.Id)).ToArray();
             var purchase = InvoicePurchaseReview.Build(source, plan, ingredients);
+            if (archived) SqliteExpenseStore.CheckBalance(db, source.Id, purchase.Total);
             if (!archived) db.Invoices.Add(source);
             db.Purchases.Add(purchase);
             db.Set<InvoicePurchase>().Add(new InvoicePurchase(source.Id, purchase.Id));
